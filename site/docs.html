@@ -75,9 +75,6 @@
     image: ghcr.io/gh-lm/notespice:latest
     container_name: notespice
     restart: unless-stopped
-    environment:
-      NOTES_USERNAME: "admin"
-      NOTES_PASSWORD: "changeMe!"
     volumes:
       - /opt/media/notes:/notes
       - /opt/notespice:/data
@@ -86,7 +83,7 @@
 <pre><code>sudo mkdir -p /opt/media/notes /opt/notespice
 sudo chown -R 1000:1000 /opt/media/notes /opt/notespice
 docker compose up -d</code></pre>
-<p>Open <code>http://localhost:8080</code>.</p>
+<p>Open <code>http://localhost:8080</code> and finish set-up there. The first page asks for the set-up code, which the server prints in its log, then a username, a password of at least 12 characters and a code from an authenticator app. It then shows ten recovery codes to keep safe.</p>
 <p>The container runs as a non-root user (UID and GID 1000), not root, so the <code>chown</code> above matters: without it Notespice cannot write to the mounted folder and will fail to create or update notes. Run it when you first create the directories, and again if you are moving an existing install across.</p>
 <p>Notes (<code>*.md</code>) and attachments (<code>files/</code>) end up under <code>/opt/media/notes</code>, and that is the one directory worth backing up. <code>/opt/notespice</code> holds app-only state, currently just the recently-viewed and pinned lists. It is safe to lose, and kept separate on purpose so it never mixes in with your actual notes.</p>
 <p>Put this behind a TLS-terminating reverse proxy (nginx, Caddy, Traefik or Tailscale Serve) for anything beyond local testing. The <code>Secure</code> cookie flag is on by default and needs the browser to have reached the app over HTTPS, and so does installing it as a PWA.</p>
@@ -100,7 +97,7 @@ docker compose up -d</code></pre>
 <pre><code>git clone https://github.com/gh-lm/notespice.git
 cd notespice
 cargo build --release
-NOTES_PASSWORD=changeMe123 NOTES_DIR=./notes NOTES_DATA_DIR=./appdata ./target/release/notespice</code></pre>
+NOTES_DIR=./notes NOTES_DATA_DIR=./appdata NOTES_INSECURE_COOKIES=true ./target/release/notespice</code></pre>
 <p>Service workers need HTTPS, with <code>localhost</code> exempt for testing, so offline support and "Add to home screen" only work once this is served over TLS on a real domain.</p>
 <h2 id="writing-in-it">Writing in it</h2>
 <p>The editor shows your note laid out, and one click shows the markdown underneath it. Both are the same file: nothing is translated into a private format on the way to disk.</p>
@@ -117,22 +114,26 @@ NOTES_PASSWORD=changeMe123 NOTES_DIR=./notes NOTES_DATA_DIR=./appdata ./target/r
 <li>Export one note as markdown or PDF, or everything as one dated zip, and import that same zip back in without ever overwriting</li>
 <li>Installable as a PWA, with the app shell working offline</li>
 <li>Light or dark, following the device or fixed to one, with five highlight colours to pick from</li>
+<li>Login with a passkey, or with a password plus a code from an authenticator app, with recovery codes for a lost phone</li>
 <li>Argon2id password hashing, per-IP login rate limiting, and the other choices listed under <a href="#security">Security</a></li>
 <li>Self-hosted Trindle Sans under the SIL Open Font Licence, so no font CDN and no external font request of any kind</li>
 </ul>
 <h2 id="settings">Settings</h2>
 <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Required</th><th>Default</th><th>What it does</th></tr></thead><tbody>
-<tr><td><code>NOTES_USERNAME</code></td><td>no</td><td><code>admin</code></td><td>Login username</td></tr>
-<tr><td><code>NOTES_PASSWORD</code></td><td><strong>yes</strong></td><td>none</td><td>Login password, at least 8 characters. Hashed with Argon2id in memory at startup, never stored or logged in plaintext.</td></tr>
 <tr><td><code>NOTES_DIR</code></td><td>no</td><td><code>/notes</code></td><td>Where <code>.md</code> files and their <code>files/</code> attachments live. This is the vault.</td></tr>
 <tr><td><code>NOTES_DATA_DIR</code></td><td>no</td><td><code>/data</code></td><td>Where app-only state lives. Not notes.</td></tr>
 <tr><td><code>NOTES_PORT</code></td><td>no</td><td><code>8080</code></td><td>Port to listen on</td></tr>
 <tr><td><code>NOTES_INSECURE_COOKIES</code></td><td>no</td><td><code>false</code></td><td>Set to <code>true</code> <strong>only</strong> for local testing over plain <code>http://</code>. It removes the <code>Secure</code> flag from the session cookie, so never set it in production.</td></tr>
 </tbody></table></div>
+<p>Everything about logging in is set in the app under Settings, then Login settings: passkeys, the authenticator app, recovery codes, the password and the site address passkeys belong to.</p>
+<h3 id="moving-from-an-older-version">Moving from an older version</h3>
+<p>Older versions read the password from <code>NOTES_PASSWORD</code>. After the update the first page asks for set-up, and the old password works in place of the set-up code. Once set-up is finished, remove <code>NOTES_USERNAME</code> and <code>NOTES_PASSWORD</code> from the Compose file.</p>
+<h3 id="locked-out">Locked out</h3>
+<p>Run <code>docker exec notespice ./notespice reset-login</code>, then restart the container and finish set-up again. This removes only the login; notes are not touched.</p>
 <h2 id="where-your-notes-live">Where your notes live</h2>
 <p>Every note is <code>&lt;NOTES_DIR&gt;/&lt;title&gt;.md</code>, a plain UTF-8 markdown file. The filename is the note title. Anything you insert into a note, whether an image, a PDF or any other attachment, is uploaded to <code>&lt;NOTES_DIR&gt;/files/&lt;name&gt;</code> and referenced by a relative link, so the whole vault stays one bind-mounted directory.</p>
 <p>There is no database and no hidden index that matters: the search index lives in memory and rebuilds from these files every time the app starts. You can add, edit or delete <code>.md</code> files, or drop files straight into <code>files/</code>, while the app is stopped. You can do it while it is running too, though you will need a restart to pick the change up, because the index does not watch the filesystem.</p>
-<p><code>NOTES_DATA_DIR</code> holds two small JSON files: <code>.recent.json</code>, an array of up to ten titles most-recent-first, and <code>.pinned.json</code>, an array of pinned titles. Delete either and you lose nothing but the sidebar ordering or the pins.</p>
+<p><code>NOTES_DATA_DIR</code> holds three small JSON files: <code>.recent.json</code>, an array of up to ten titles most-recent-first, <code>.pinned.json</code>, an array of pinned titles, and <code>account.json</code>, the login. Delete either of the first two and you lose nothing but the sidebar ordering or the pins. Delete <code>account.json</code> and the next start asks for set-up again.</p>
 <p>Note titles and attachment filenames both go through the same allow-list sanitiser before touching the disk. Duplicate uploads get a <code>-2</code>, <code>-3</code> suffix rather than overwriting. Fetching an attachment needs the same session cookie as everything else, so nothing is reachable by a logged-out visitor just because it is rendered as an <code>&lt;img&gt;</code> tag. Uploads are capped at 20MB per file.</p>
 <h2 id="export-and-import">Export and import</h2>
 <p>The note menu, the three dots at the top right of a note, exports that note. <strong>Settings</strong>, at the foot of the sidebar, exports everything and imports.</p>
@@ -142,9 +143,10 @@ NOTES_PASSWORD=changeMe123 NOTES_DIR=./notes NOTES_DATA_DIR=./appdata ./target/r
 <h2 id="security">Security</h2>
 <p>Found a vulnerability? <a href="/security">SECURITY.md</a> says how to report it. What follows is about what is already built in.</p>
 <ul>
-<li>Passwords are hashed with Argon2id. Only the hash is ever held in memory, and it is never written to disk or logged.</li>
+<li>Logging in needs a passkey, or a password plus a code from an authenticator app or a one-use recovery code. Passkeys must check a fingerprint, face or PIN, and each passkey challenge works once and expires after five minutes.</li>
+<li>The login lives in <code>account.json</code> in the data folder, readable only by the app's user. It holds the Argon2id password hash, the authenticator secret, SHA-256 hashes of the recovery codes and the passkeys' public keys. Changes to login settings need the password and a code from the last ten minutes.</li>
 <li>Sessions are opaque random tokens held server-side. The cookie itself carries no information, so nothing meaningful leaks if it is captured outside TLS.</li>
-<li>Login attempts are rate-limited per source IP, eight attempts per fifteen minutes, to blunt brute-force attempts.</li>
+<li>Failed passwords, codes and set-up attempts are rate-limited per source address (per /64 for IPv6), eight per fifteen minutes. A passkey cannot be guessed, so passkey login stays open even when an address is locked out, and each address may hold only five passkey challenges at once.</li>
 <li>Every note title passes through an allow-list sanitiser before it touches the filesystem, closing off requests that try to climb out of the notes folder at the one place all note I/O goes through.</li>
 <li>The container runs as a non-root user and the base image's OS packages are patched at every build.</li>
 <li>Request bodies are capped at 25MB, covering the 20MB per-file attachment cap plus multipart overhead. Zip imports are additionally capped on decompressed size, 20MB per entry and 200MB per archive, so a crafted zip bomb cannot exhaust the server.</li>
@@ -158,8 +160,10 @@ docker build -t notespice .</code></pre>
 <pre><code>notespice/
 ├── src/                      # Rust backend (axum)
 │   ├── main.rs
-│   ├── auth.rs               # password hashing, sessions, rate limiting
-│   ├── handlers.rs           # HTTP route handlers
+│   ├── account.rs            # the login file, codes and passkey checks
+│   ├── auth.rs               # login steps, sessions, rate limiting
+│   ├── handlers.rs           # HTTP route handlers for notes and files
+│   ├── signin.rs             # HTTP route handlers for login and set-up
 │   ├── store.rs              # note, attachment and recent-view file I/O
 │   └── search.rs             # in-memory inverted-index search
 ├── static/                   # Frontend: plain HTML, CSS and JS, no build step
@@ -178,7 +182,11 @@ docker build -t notespice .</code></pre>
 ├── tests/
 │   ├── converter.test.js     # Markdown converter checks, no browser needed
 │   ├── demo.test.js          # the website demo's stand-in server
-│   └── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
+│   ├── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
+│   ├── roundtrip-fuzz.js     # hundreds of made-up notes through Writer and back
+│   ├── e2e-login.js          # login, set-up and passkeys in a real browser
+│   ├── server.js             # starts a throwaway server for the browser suites
+│   └── test_build_pages.py   # the website generator's Markdown
 ├── docs/images/              # The pictures in this README
 ├── .github/workflows/        # Builds and publishes the image
 ├── Cargo.toml
@@ -187,7 +195,7 @@ docker build -t notespice .</code></pre>
 ├── CHANGELOG.md
 ├── SECURITY.md
 └── LICENSE</code></pre>
-<p>The Writer and Markdown converter is guarded by <code>tests/e2e-roundtrip.js</code>, which covers the supported feature set in both directions, plus real toolbar and keyboard use, driven against the running app in a real browser. <code>tests/converter.test.js</code> and <code>tests/demo.test.js</code> run under <code>node --test</code> with no browser. Anything touching the editor, the converter or Enter and paste handling must pass all three before it ships.</p>
+<p>The Writer and Markdown converter is guarded by <code>tests/e2e-roundtrip.js</code>, which covers the supported feature set in both directions, plus real toolbar and keyboard use, driven against a throwaway server in a real browser. <code>tests/e2e-login.js</code> covers set-up, codes, passkeys and Login settings the same way, and <code>tests/roundtrip-fuzz.js</code> sends 300 made-up notes mixing every kind of block through the Writer and back. All three need <code>cargo build --release</code> first. <code>tests/converter.test.js</code> and <code>tests/demo.test.js</code> run under <code>node --test</code> with no browser. Anything touching the editor, the converter or Enter and paste handling must pass all of these before it ships. <code>python3 -m unittest tests/test_build_pages.py</code> checks the website generator.</p>
 <p>This app exists to be small enough to read top to bottom. No frontend build step, no database, no dependency that is not earning its place.</p>
 <p>Comments are stripped from the published code to keep it lean.</p>
 <h2 id="licence">Licence</h2>

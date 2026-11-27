@@ -35,9 +35,6 @@ services:
     image: ghcr.io/gh-lm/notespice:latest
     container_name: notespice
     restart: unless-stopped
-    environment:
-      NOTES_USERNAME: "admin"
-      NOTES_PASSWORD: "changeMe!"
     volumes:
       - /opt/media/notes:/notes
       - /opt/notespice:/data
@@ -51,7 +48,10 @@ sudo chown -R 1000:1000 /opt/media/notes /opt/notespice
 docker compose up -d
 ```
 
-Open <http://localhost:8080>.
+Open <http://localhost:8080> and finish set-up there. The first page
+asks for the set-up code, which the server prints in its log, then a
+username, a password of at least 12 characters and a code from an
+authenticator app. It then shows ten recovery codes to keep safe.
 
 The container runs as a non-root user (UID and GID 1000), not root, so
 the `chown` above matters: without it Notespice cannot write to the
@@ -89,7 +89,7 @@ You need a reasonably current stable Rust toolchain. Install one from
 git clone https://github.com/gh-lm/notespice.git
 cd notespice
 cargo build --release
-NOTES_PASSWORD=changeMe123 NOTES_DIR=./notes NOTES_DATA_DIR=./appdata ./target/release/notespice
+NOTES_DIR=./notes NOTES_DATA_DIR=./appdata NOTES_INSECURE_COOKIES=true ./target/release/notespice
 ```
 
 Service workers need HTTPS, with `localhost` exempt for testing, so
@@ -143,6 +143,8 @@ nothing to version-mismatch or quietly break.
 - Installable as a PWA, with the app shell working offline
 - Light or dark, following the device or fixed to one, with five
   highlight colours to pick from
+- Login with a passkey, or with a password plus a code from an
+  authenticator app, with recovery codes for a lost phone
 - Argon2id password hashing, per-IP login rate limiting, and the other
   choices listed under [Security](#security)
 - Self-hosted Trindle Sans under the SIL Open Font Licence, so no font
@@ -152,12 +154,27 @@ nothing to version-mismatch or quietly break.
 
 | Variable | Required | Default | What it does |
 |---|---|---|---|
-| `NOTES_USERNAME` | no | `admin` | Login username |
-| `NOTES_PASSWORD` | **yes** | none | Login password, at least 8 characters. Hashed with Argon2id in memory at startup, never stored or logged in plaintext. |
 | `NOTES_DIR` | no | `/notes` | Where `.md` files and their `files/` attachments live. This is the vault. |
 | `NOTES_DATA_DIR` | no | `/data` | Where app-only state lives. Not notes. |
 | `NOTES_PORT` | no | `8080` | Port to listen on |
 | `NOTES_INSECURE_COOKIES` | no | `false` | Set to `true` **only** for local testing over plain `http://`. It removes the `Secure` flag from the session cookie, so never set it in production. |
+
+Everything about logging in is set in the app under Settings, then
+Login settings: passkeys, the authenticator app, recovery codes, the
+password and the site address passkeys belong to.
+
+### Moving from an older version
+
+Older versions read the password from `NOTES_PASSWORD`. After the update
+the first page asks for set-up, and the old password works in place of
+the set-up code. Once set-up is finished, remove `NOTES_USERNAME` and
+`NOTES_PASSWORD` from the Compose file.
+
+### Locked out
+
+Run `docker exec notespice ./notespice reset-login`, then restart the
+container and finish set-up again. This removes only the login; notes
+are not touched.
 
 ## Where your notes live
 
@@ -174,10 +191,11 @@ You can add, edit or delete `.md` files, or drop files straight into
 too, though you will need a restart to pick the change up, because the
 index does not watch the filesystem.
 
-`NOTES_DATA_DIR` holds two small JSON files: `.recent.json`, an array of
-up to ten titles most-recent-first, and `.pinned.json`, an array of
-pinned titles. Delete either and you lose nothing but the sidebar
-ordering or the pins.
+`NOTES_DATA_DIR` holds three small JSON files: `.recent.json`, an array
+of up to ten titles most-recent-first, `.pinned.json`, an array of
+pinned titles, and `account.json`, the login. Delete either of the first
+two and you lose nothing but the sidebar ordering or the pins. Delete
+`account.json` and the next start asks for set-up again.
 
 Note titles and attachment filenames both go through the same allow-list
 sanitiser before touching the disk. Duplicate uploads get a `-2`, `-3`
@@ -212,13 +230,23 @@ anything.
 Found a vulnerability? [SECURITY.md](./SECURITY.md) says how to report
 it. What follows is about what is already built in.
 
-- Passwords are hashed with Argon2id. Only the hash is ever held in
-  memory, and it is never written to disk or logged.
+- Logging in needs a passkey, or a password plus a code from an
+  authenticator app or a one-use recovery code. Passkeys must check a
+  fingerprint, face or PIN, and each passkey challenge works once and
+  expires after five minutes.
+- The login lives in `account.json` in the data folder, readable only
+  by the app's user. It holds the Argon2id password hash, the
+  authenticator secret, SHA-256 hashes of the recovery codes and the
+  passkeys' public keys. Changes to login settings need the password and
+  a code from the last ten minutes.
 - Sessions are opaque random tokens held server-side. The cookie itself
   carries no information, so nothing meaningful leaks if it is captured
   outside TLS.
-- Login attempts are rate-limited per source IP, eight attempts per
-  fifteen minutes, to blunt brute-force attempts.
+- Failed passwords, codes and set-up attempts are rate-limited per
+  source address (per /64 for IPv6), eight per fifteen minutes. A
+  passkey cannot be guessed, so passkey login stays open even when an
+  address is locked out, and each address may hold only five passkey
+  challenges at once.
 - Every note title passes through an allow-list sanitiser before it
   touches the filesystem, closing off requests that try to climb out of
   the notes folder at the one place all note I/O goes through.
@@ -247,8 +275,10 @@ version tag is pushed, and lands at `ghcr.io/gh-lm/notespice`.
 notespice/
 ├── src/                      # Rust backend (axum)
 │   ├── main.rs
-│   ├── auth.rs               # password hashing, sessions, rate limiting
-│   ├── handlers.rs           # HTTP route handlers
+│   ├── account.rs            # the login file, codes and passkey checks
+│   ├── auth.rs               # login steps, sessions, rate limiting
+│   ├── handlers.rs           # HTTP route handlers for notes and files
+│   ├── signin.rs             # HTTP route handlers for login and set-up
 │   ├── store.rs              # note, attachment and recent-view file I/O
 │   └── search.rs             # in-memory inverted-index search
 ├── static/                   # Frontend: plain HTML, CSS and JS, no build step
@@ -267,7 +297,11 @@ notespice/
 ├── tests/
 │   ├── converter.test.js     # Markdown converter checks, no browser needed
 │   ├── demo.test.js          # the website demo's stand-in server
-│   └── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
+│   ├── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
+│   ├── roundtrip-fuzz.js     # hundreds of made-up notes through Writer and back
+│   ├── e2e-login.js          # login, set-up and passkeys in a real browser
+│   ├── server.js             # starts a throwaway server for the browser suites
+│   └── test_build_pages.py   # the website generator's Markdown
 ├── docs/images/              # The pictures in this README
 ├── .github/workflows/        # Builds and publishes the image
 ├── Cargo.toml
@@ -280,11 +314,16 @@ notespice/
 
 The Writer and Markdown converter is guarded by
 `tests/e2e-roundtrip.js`, which covers the supported feature set in both
-directions, plus real toolbar and keyboard use, driven against the
-running app in a real browser. `tests/converter.test.js` and
+directions, plus real toolbar and keyboard use, driven against a
+throwaway server in a real browser. `tests/e2e-login.js` covers set-up,
+codes, passkeys and Login settings the same way, and
+`tests/roundtrip-fuzz.js` sends 300 made-up notes mixing every kind of
+block through the Writer and back. All three need
+`cargo build --release` first. `tests/converter.test.js` and
 `tests/demo.test.js` run under `node --test` with no browser. Anything
 touching the editor, the converter or Enter and paste handling must pass
-all three before it ships.
+all of these before it ships. `python3 -m unittest tests/test_build_pages.py`
+checks the website generator.
 
 This app exists to be small enough to read top to bottom. No frontend
 build step, no database, no dependency that is not earning its place.

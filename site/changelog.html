@@ -68,6 +68,24 @@
 <p class="updated">Every release, newest first.</p>
 
 <div class="release">
+<h2 id="1-3-0-2026-11-27">1.3.0 (2026-11-27)</h2>
+<ul>
+<li>Log in with a passkey, or with the password plus a code from an authenticator app. Ten one-use recovery codes cover a lost phone.</li>
+<li>The login is set up in the app, not in the Compose file. The first page asks for the set-up code from the server log, a username, a password of at least 12 characters and an authenticator code. Existing servers can use the old <code>NOTES_PASSWORD</code> in place of the set-up code, then remove <code>NOTES_USERNAME</code> and <code>NOTES_PASSWORD</code> from the Compose file.</li>
+<li>New Login settings, under Settings: add and remove passkeys, change the authenticator app, make new recovery codes, change the password, set the site address passkeys belong to, and log out other devices. Changes need the password and a code first.</li>
+<li><code>docker exec notespice ./notespice reset-login</code> removes the login so set-up runs again, for when every way in is lost. Notes are not touched.</li>
+<li>The image build uses the current versions of its GitHub actions.</li>
+<li>The zip and Tokio libraries are updated, which clears seven published security warnings. None of them reached the app: import never unpacks files straight onto the disk, and the app does not use the Tokio part that was affected.</li>
+<li>Import skips links stored inside a zip, and refuses an archive with more than 100,000 entries.</li>
+<li>Building from source needs Rust 1.89 or newer.</li>
+<li>A blank last line in a code block is kept when switching between Writer and Markdown.</li>
+<li>Enter at the end of a table now always starts a new paragraph below it, so typing never lands inside a code block, callout or list that follows. The same goes for leaving a code block.</li>
+<li>A callout's title can no longer be typed into, where text was lost, and a callout with no text yet has a line ready to type on.</li>
+<li>Text such as <code>&lt;b&gt;</code> typed in the Writer is saved as <code>\&lt;b&gt;</code>, so other Markdown readers show it as text rather than treating it as HTML.</li>
+<li>The website's changelog page no longer has stray blank characters where a code example holds a link.</li>
+</ul>
+</div>
+<div class="release">
 <h2 id="1-2-0-2026-11-27">1.2.0 (2026-11-27)</h2>
 <ul>
 <li>A new look. The app is warm cream by day and warm charcoal by night, in soft rounded panels. It follows the device, or stays light or dark if one is picked under Settings.</li>
@@ -517,7 +535,7 @@
 <h2 id="1-3-0-2026-07-23">1.3.0 (2026-07-23)</h2>
 <p>Security and code-quality audit.</p>
 <ul>
-<li><strong>XSS (fixed):</strong> a note containing <code> 0 </code>, typed directly, or imported from a file, produced a real clickable link that executed arbitrary script in the logged-in session. Added a URL sanitiser (allow-list: <code>http(s)</code>, <code>mailto</code>, relative paths; everything else neutralized) and applied it everywhere a URL is inserted into <code>href</code>/<code>src</code>, both in the markdown parser and all four toolbar insertion paths. Verified against <code>javascript:</code>, <code>vbscript:</code>, and <code>data:</code> payloads.</li>
+<li><strong>XSS (fixed):</strong> a note containing <code>[x](javascript:...)</code>, typed directly, or imported from a file, produced a real clickable link that executed arbitrary script in the logged-in session. Added a URL sanitiser (allow-list: <code>http(s)</code>, <code>mailto</code>, relative paths; everything else neutralized) and applied it everywhere a URL is inserted into <code>href</code>/<code>src</code>, both in the markdown parser and all four toolbar insertion paths. Verified against <code>javascript:</code>, <code>vbscript:</code>, and <code>data:</code> payloads.</li>
 <li><strong>Zip-bomb DoS (fixed):</strong> import read each zip entry's decompressed content with no size limit at all, a few KB compressed could decompress to gigabytes. Added a 20MB per-entry cap and a 200MB cumulative cap across the whole archive. Verified against an actual 25MB-decompressed/25KB-compressed test file: correctly rejected, nothing written to disk, server stayed healthy.</li>
 <li><strong>Writer is GFM-only, enforced, not just assumed:</strong> paste is now forced to plain text only (rich HTML from Word/Google Docs/a webpage can carry both non-GFM formatting and markup that bypasses the parser's own URL sanitisation), native drag-and-drop is blocked (same reasoning, use the Upload/Attach buttons instead), and Ctrl+U is blocked explicitly (browsers auto-wire this to underline for any <code>contenteditable</code>, with no code of ours calling for it).</li>
 <li><strong>Unbounded memory growth (fixed):</strong> both the session map and the failed-login-attempts map in <code>auth.rs</code> only ever grew, cleaned up lazily only if the exact same key was looked up again. Since the rate-limit key is the raw client IP, and IPv6's address space makes generating huge numbers of distinct source addresses trivial, this was a real exhaustion vector. Fixed by sweeping expired entries on every new insert in both maps.</li>

@@ -1,18 +1,21 @@
-use axum::extract::{ConnectInfo, Query, State};
+use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use crate::{auth, AppState};
 
 
-fn session_token_from_headers(headers: &HeaderMap) -> Option<String> {
+pub fn cookie_from_headers(headers: &HeaderMap, name: &str) -> Option<String> {
     let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
-    auth::extract_session_token(cookie_header)
+    auth::extract_cookie(cookie_header, name)
+}
+
+pub fn session_token_from_headers(headers: &HeaderMap) -> Option<String> {
+    cookie_from_headers(headers, auth::SESSION_COOKIE_NAME)
 }
 
 /// Extractor-free auth check, called at the top of every protected
@@ -38,45 +41,10 @@ pub struct ErrorBody {
     error: String,
 }
 
-fn err(status: StatusCode, msg: impl Into<String>) -> Response {
+pub fn err(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(ErrorBody { error: msg.into() })).into_response()
 }
 
-
-#[derive(Deserialize)]
-pub struct LoginRequest {
-    username: String,
-    password: String,
-}
-
-pub async fn login(
-    State(state): State<Arc<AppState>>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    Json(body): Json<LoginRequest>,
-) -> Response {
-    let client_key = addr.ip().to_string();
-
-    if state.auth.is_locked_out(&client_key) {
-        return err(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too many failed login attempts, try again in 15 minutes",
-        );
-    }
-
-    match state
-        .auth
-        .login(&client_key, &body.username, &body.password)
-    {
-        Some(token) => {
-            let cookie = auth::build_session_cookie(&token, state.secure_cookies);
-            let mut resp = Json(serde_json::json!({ "ok": true })).into_response();
-            resp.headers_mut()
-                .insert(header::SET_COOKIE, cookie.parse().unwrap());
-            resp
-        }
-        None => err(StatusCode::UNAUTHORIZED, "invalid username or password"),
-    }
-}
 
 pub async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if let Some(token) = session_token_from_headers(&headers) {
@@ -93,6 +61,8 @@ pub async fn session_status(State(state): State<Arc<AppState>>, headers: HeaderM
     let logged_in = require_auth(&state, &headers).is_ok();
     Json(serde_json::json!({
         "logged_in": logged_in,
+        "setup_needed": state.auth.setup_needed(),
+        "has_passkeys": state.auth.has_passkeys(),
         "version": env!("CARGO_PKG_VERSION"),
     }))
     .into_response()
@@ -477,6 +447,53 @@ pub async fn export_notes(State(state): State<Arc<AppState>>, headers: HeaderMap
     resp
 }
 
+struct ZipCaps {
+    entry_bytes: u64,
+    total_bytes: u64,
+    entries: usize,
+}
+
+const IMPORT_CAPS: ZipCaps = ZipCaps {
+    entry_bytes: MAX_UPLOAD_BYTES as u64,
+    total_bytes: 200 * 1024 * 1024,
+    entries: 100_000,
+};
+
+/// Hands each file entry to `each` as it is read, so the whole archive is
+/// never held in memory at once. Entries over the size cap are skipped.
+fn read_zip_entries(
+    bytes: &[u8],
+    caps: &ZipCaps,
+    mut each: impl FnMut(String, Vec<u8>),
+) -> Result<(), String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|e| format!("not a valid zip file: {e}"))?;
+    if archive.len() > caps.entries {
+        return Err("import archive has too many entries".into());
+    }
+    let mut total: u64 = 0;
+    for i in 0..archive.len() {
+        let Ok(mut entry) = archive.by_index(i) else { continue };
+        if !entry.is_file() {
+            continue;
+        }
+        let Ok(name) = entry.name().map(|n| n.to_string()) else { continue };
+        let mut content = Vec::new();
+        let read_ok = (&mut entry)
+            .take(caps.entry_bytes + 1)
+            .read_to_end(&mut content)
+            .is_ok();
+        total += content.len() as u64;
+        if total > caps.total_bytes {
+            return Err("import archive is too large once decompressed".into());
+        }
+        if read_ok && content.len() as u64 <= caps.entry_bytes {
+            each(name, content);
+        }
+    }
+    Ok(())
+}
+
 #[derive(Serialize)]
 pub struct ImportSummary {
     imported_notes: usize,
@@ -506,53 +523,10 @@ pub async fn import_notes(
     let mut imported_notes = 0usize;
     let mut imported_files = 0usize;
 
-    const MAX_ENTRY_SIZE: u64 = MAX_UPLOAD_BYTES as u64;
-    const MAX_TOTAL_IMPORT_SIZE: u64 = 200 * 1024 * 1024;
-    let mut total_decompressed: u64 = 0;
-
-    let is_zip = bytes.len() >= 4 && bytes[0..4] == [0x50, 0x4b, 0x03, 0x04];
-
-    if is_zip {
-        let cursor = std::io::Cursor::new(bytes.as_ref());
-        let mut archive = match zip::ZipArchive::new(cursor) {
-            Ok(a) => a,
-            Err(e) => {
-                return err(
-                    StatusCode::BAD_REQUEST,
-                    format!("not a valid zip file: {e}"),
-                )
-            }
-        };
-        for i in 0..archive.len() {
-            let mut entry = match archive.by_index(i) {
-                Ok(e) => e,
-                Err(_) => continue,
-            };
-            if entry.is_dir() {
-                continue;
-            }
-            let name = entry.name().to_string();
-            let mut content = Vec::new();
-            let mut bounded = (&mut entry).take(MAX_ENTRY_SIZE + 1);
-            if bounded.read_to_end(&mut content).is_err() {
-                continue;
-            }
-            if content.len() as u64 > MAX_ENTRY_SIZE {
-                continue;
-            }
-            total_decompressed += content.len() as u64;
-            if total_decompressed > MAX_TOTAL_IMPORT_SIZE {
-                return err(
-                    StatusCode::BAD_REQUEST,
-                    "import archive is too large once decompressed",
-                );
-            }
-
+    if bytes.len() >= 4 && bytes[0..4] == [0x50, 0x4b, 0x03, 0x04] {
+        let result = read_zip_entries(&bytes, &IMPORT_CAPS, |name, content| {
             if let Some(rest) = name.strip_prefix("files/") {
-                if rest.is_empty() {
-                    continue;
-                }
-                if state.store.save_file(rest, &content).is_ok() {
+                if !rest.is_empty() && state.store.save_file(rest, &content).is_ok() {
                     imported_files += 1;
                 }
             } else if name.ends_with(".md") && !name.contains('/') {
@@ -564,6 +538,9 @@ pub async fn import_notes(
                     }
                 }
             }
+        });
+        if let Err(msg) = result {
+            return err(StatusCode::BAD_REQUEST, msg);
         }
     } else if original_name.to_lowercase().ends_with(".md") {
         let title = original_name
@@ -591,4 +568,82 @@ pub async fn import_notes(
         imported_files,
     })
     .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut buf = Vec::new();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, data) in entries {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip.finish().unwrap();
+        buf
+    }
+
+    const SMALL: ZipCaps = ZipCaps { entry_bytes: 10, total_bytes: 25, entries: 3 };
+
+    fn read_all(bytes: &[u8], caps: &ZipCaps) -> Result<Vec<(String, Vec<u8>)>, String> {
+        let mut got = Vec::new();
+        read_zip_entries(bytes, caps, |n, c| got.push((n, c)))?;
+        Ok(got)
+    }
+
+    fn entry(name: &str, data: &[u8]) -> (String, Vec<u8>) {
+        (name.to_string(), data.to_vec())
+    }
+
+    #[test]
+    fn zip_entries_come_back_as_written() {
+        let bytes = zip_of(&[("a.md", b"# A"), ("files/p.png", b"\x89PNG"), ("x/y.md", b"y")]);
+        let got = read_all(&bytes, &IMPORT_CAPS).unwrap();
+        assert_eq!(got, vec![entry("a.md", b"# A"), entry("files/p.png", b"\x89PNG"), entry("x/y.md", b"y")]);
+    }
+
+    #[test]
+    fn zip_entry_over_the_cap_is_skipped() {
+        let bytes = zip_of(&[("big.md", &[b'a'; 11]), ("small.md", b"ok")]);
+        assert_eq!(read_all(&bytes, &SMALL).unwrap(), vec![entry("small.md", b"ok")]);
+    }
+
+    #[test]
+    fn skipped_entries_still_count_toward_the_total() {
+        let bytes = zip_of(&[("a.md", &[b'a'; 11]), ("b.md", &[b'b'; 11]), ("c.md", &[b'c'; 11])]);
+        assert!(read_all(&bytes, &SMALL).is_err());
+    }
+
+    #[test]
+    fn zip_over_the_total_cap_is_refused() {
+        let bytes = zip_of(&[("a.md", &[b'a'; 10]), ("b.md", &[b'b'; 10]), ("c.md", &[b'c'; 10])]);
+        assert!(read_all(&bytes, &SMALL).is_err());
+    }
+
+    #[test]
+    fn zip_with_too_many_entries_is_refused() {
+        let bytes = zip_of(&[("a.md", b"a"), ("b.md", b"b"), ("c.md", b"c"), ("d.md", b"d")]);
+        assert!(read_all(&bytes, &SMALL).is_err());
+    }
+
+    #[test]
+    fn zip_symlink_entry_is_skipped() {
+        let mut buf = Vec::new();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+        let options = zip::write::SimpleFileOptions::default();
+        zip.add_symlink("link.md", "/etc/passwd", options).unwrap();
+        zip.start_file("real.md", options).unwrap();
+        zip.write_all(b"x").unwrap();
+        zip.finish().unwrap();
+        assert_eq!(read_all(&buf, &IMPORT_CAPS).unwrap(), vec![entry("real.md", b"x")]);
+    }
+
+    #[test]
+    fn broken_zip_is_refused() {
+        assert!(read_all(b"PK\x03\x04 not really a zip", &IMPORT_CAPS).is_err());
+    }
 }

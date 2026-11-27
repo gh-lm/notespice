@@ -202,6 +202,42 @@ svg { fill: none; stroke: currentColor; }
 .login-card input:focus-visible, #search-box:focus-visible, .ask-field input:focus-visible { outline-offset: -1px; border-color: transparent; }
 .login-card .primary-btn { margin-top: 6px; }
 .error { margin: 0; color: var(--danger); font-size: 13.5px; font-weight: 550; }
+.login-step { display: flex; flex-direction: column; gap: 18px; }
+.hint { margin: 0; color: var(--muted-fg); font-size: 13.5px; line-height: 1.5; }
+.step-divider { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted-fg); font-size: 13px; }
+.step-divider::before, .step-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.qr { align-self: center; width: 200px; height: 200px; padding: 8px; border-radius: var(--r); background: #fff; }
+.secret-key { overflow-wrap: anywhere; font-size: 13px; }
+.recovery-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; margin: 0; padding-left: 24px; font-family: ui-monospace, monospace; font-size: 14px; }
+
+#signin-settings-screen { overflow-y: auto; padding: 24px 16px; }
+.settings-card {
+  width: min(560px, 100%); margin: 0 auto; padding: 32px;
+  display: flex; flex-direction: column; gap: 28px;
+  background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow-card);
+}
+.settings-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.settings-head h1 { margin: 0; font-size: 22px; font-weight: 700; }
+#signin-sections { display: flex; flex-direction: column; gap: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
+.settings-section { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.settings-section + .settings-section { padding-top: 28px; border-top: 1px solid var(--line); }
+.settings-section h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.settings-section label, #totp-form label { display: flex; flex-direction: column; gap: 7px; width: 100%; font-size: 13.5px; font-weight: 600; color: var(--muted-fg); }
+.settings-section input {
+  width: 100%; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--field-edge); border-radius: var(--r);
+  background: var(--field); color: var(--fg); font-size: 15px;
+}
+#totp-form { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.passkey-list { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.passkey-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.danger-btn {
+  min-height: 36px; padding: 0 14px;
+  border: 1px solid var(--danger); border-radius: var(--r-small);
+  background: transparent; color: var(--danger); font-size: 14px; font-weight: 600;
+}
+.danger-btn:hover:not(:disabled) { background: var(--danger); color: var(--card); }
+button:disabled, input:disabled { opacity: 0.55; cursor: not-allowed; }
 
 #app-screen { display: flex; gap: var(--gap); position: relative; }
 

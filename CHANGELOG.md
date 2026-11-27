@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.3.0 (2026-11-27)
+
+- Log in with a passkey, or with the password plus a code from an
+  authenticator app. Ten one-use recovery codes cover a lost phone.
+- The login is set up in the app, not in the Compose file. The first
+  page asks for the set-up code from the server log, a username, a
+  password of at least 12 characters and an authenticator code. Existing
+  servers can use the old `NOTES_PASSWORD` in place of the set-up code,
+  then remove `NOTES_USERNAME` and `NOTES_PASSWORD` from the Compose
+  file.
+- New Login settings, under Settings: add and remove passkeys, change
+  the authenticator app, make new recovery codes, change the password,
+  set the site address passkeys belong to, and log out other devices.
+  Changes need the password and a code first.
+- `docker exec notespice ./notespice reset-login` removes the login so
+  set-up runs again, for when every way in is lost. Notes are not
+  touched.
+- The image build uses the current versions of its GitHub actions.
+- The zip and Tokio libraries are updated, which clears seven published
+  security warnings. None of them reached the app: import never unpacks
+  files straight onto the disk, and the app does not use the Tokio part
+  that was affected.
+- Import skips links stored inside a zip, and refuses an archive with
+  more than 100,000 entries.
+- Building from source needs Rust 1.89 or newer.
+- A blank last line in a code block is kept when switching between
+  Writer and Markdown.
+- Enter at the end of a table now always starts a new paragraph below
+  it, so typing never lands inside a code block, callout or list that
+  follows. The same goes for leaving a code block.
+- A callout's title can no longer be typed into, where text was lost,
+  and a callout with no text yet has a line ready to type on.
+- Text such as `<b>` typed in the Writer is saved as `\<b>`, so other
+  Markdown readers show it as text rather than treating it as HTML.
+- The website's changelog page no longer has stray blank characters
+  where a code example holds a link.
+
 ## 1.2.0 (2026-11-27)
 
 - A new look. The app is warm cream by day and warm charcoal by night,

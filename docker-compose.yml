@@ -3,9 +3,6 @@ services:
     image: ghcr.io/gh-lm/notespice:latest
     container_name: notespice
     restart: unless-stopped
-    environment:
-      NOTES_USERNAME: "admin"
-      NOTES_PASSWORD: "changeMe!"
     volumes:
       - /opt/media/notes:/notes
       - /opt/notespice:/data

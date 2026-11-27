@@ -56,52 +56,291 @@ async function apiJson(path, options = {}) {
   return res.json();
 }
 
+let sessionInfo = { setup_needed: false, has_passkeys: false };
+
+function showScreen(id) {
+  for (const name of ["login-screen", "app-screen", "signin-settings-screen"]) {
+    el(name).hidden = name !== id;
+  }
+}
+
 function showLogin() {
-  el("login-screen").hidden = false;
-  el("app-screen").hidden = true;
+  showScreen("login-screen");
+  showLoginStep(sessionInfo.setup_needed ? "setup-form" : "login-form");
 }
 
 function showApp() {
-  el("login-screen").hidden = true;
-  el("app-screen").hidden = false;
+  showScreen("app-screen");
 }
 
-el("login-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const username = el("login-username").value;
-  const password = el("login-password").value;
-  const errorEl = el("login-error");
-  errorEl.hidden = true;
-
-  let res;
-  try {
-    res = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-  } catch (err) {
-    console.error("Login request failed:", err);
-    errorEl.textContent = "could not reach the server";
-    errorEl.hidden = false;
-    return;
-  }
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: "login failed" }));
-    errorEl.textContent = body.error || "login failed";
-    errorEl.hidden = false;
-    return;
-  }
-
+async function enterApp() {
   showApp();
   try {
     await loadNotes();
   } catch (err) {
     console.error("Failed to load notes after login:", err);
-    showFailure("Logged in, but your notes would not load: " + err.message);
+    showFailure("Logged in, but the notes would not load: " + err.message);
+  }
+}
+
+const LOGIN_STEPS = ["passkey-step", "login-form", "code-form", "setup-form", "setup-code-form", "recovery-step"];
+
+function showLoginStep(id) {
+  const passkeys = id === "login-form" && sessionInfo.has_passkeys && passkeysWork();
+  for (const step of LOGIN_STEPS) el(step).hidden = step !== id && !(step === "passkey-step" && passkeys);
+  const first = el(id).querySelector("input, button");
+  if (first) first.focus();
+}
+
+function sayError(id, message) {
+  el(id).textContent = message || "";
+  el(id).hidden = !message;
+}
+
+async function post(path, body) {
+  let res;
+  try {
+    res = await fetch(`/api${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  } catch (err) {
+    throw new Error("Could not reach the server");
+  }
+  const reply = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(reply.error || "Something went wrong");
+  return reply;
+}
+
+function onSubmit(formId, errorId, work) {
+  el(formId).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = el(formId).querySelector("button[type=submit]");
+    sayError(errorId, "");
+    button.disabled = true;
+    try {
+      await work();
+    } catch (err) {
+      sayError(errorId, err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+onSubmit("login-form", "login-error", async () => {
+  await post("/login", { username: el("login-username").value, password: el("login-password").value });
+  el("login-password").value = "";
+  showLoginStep("code-form");
+});
+
+onSubmit("code-form", "code-error", async () => {
+  await post("/login/code", { code: el("login-code").value });
+  el("login-code").value = "";
+  await enterApp();
+});
+
+onSubmit("setup-form", "setup-error", async () => {
+  const reply = await post("/setup/begin", {
+    proof: el("setup-proof").value,
+    username: el("setup-username").value,
+    password: el("setup-password").value,
+    origin: location.origin,
+  });
+  el("setup-password").value = "";
+  el("setup-qr").src = reply.qr;
+  el("setup-key").textContent = reply.key;
+  showLoginStep("setup-code-form");
+});
+
+function fillCodes(listId, codes) {
+  el(listId).replaceChildren(...codes.map((code) => {
+    const item = document.createElement("li");
+    item.textContent = code;
+    return item;
+  }));
+}
+
+onSubmit("setup-code-form", "setup-code-error", async () => {
+  const reply = await post("/setup/finish", { code: el("setup-code").value });
+  sessionInfo.setup_needed = false;
+  fillCodes("recovery-list", reply.recovery_codes);
+  showLoginStep("recovery-step");
+});
+
+el("recovery-done-btn").addEventListener("click", () => {
+  el("recovery-list").replaceChildren();
+  enterApp();
+});
+
+const fromB64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const toB64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const passkeysWork = () => !!(window.PublicKeyCredential && window.isSecureContext);
+
+el("passkey-btn").addEventListener("click", async () => {
+  sayError("passkey-error", "");
+  try {
+    const req = await post("/login/passkey/options");
+    const cred = await navigator.credentials.get({ publicKey: {
+      challenge: fromB64(req.challenge),
+      rpId: req.rp_id,
+      allowCredentials: req.ids.map((id) => ({ type: "public-key", id: fromB64(id) })),
+      userVerification: "required",
+      timeout: 120000,
+    } });
+    await post("/login/passkey", {
+      id: toB64(cred.rawId),
+      client_data_json: toB64(cred.response.clientDataJSON),
+      authenticator_data: toB64(cred.response.authenticatorData),
+      signature: toB64(cred.response.signature),
+    });
+    await enterApp();
+  } catch (err) {
+    sayError("passkey-error", err.name === "NotAllowedError" ? "The passkey was not used. Try again" : err.message);
   }
 });
+
+async function change(action, extra) {
+  return post("/account", { action, ...extra });
+}
+
+async function showSigninSettings() {
+  const info = await apiJson("/account");
+  showScreen("signin-settings-screen");
+  el("confirm-form").hidden = info.confirmed;
+  for (const node of document.querySelectorAll("[data-needs-confirm]")) node.disabled = !info.confirmed;
+  el("passkey-add-btn").disabled = !info.confirmed || !passkeysWork();
+  if (!passkeysWork()) sayError("passkey-add-error", "Passkeys need the site to be opened over https.");
+  el("site-address").value = info.origin;
+  el("recovery-left").textContent = `${info.recovery_left} of 10 recovery codes left.`;
+  el("passkey-list").replaceChildren(...info.passkeys.map((key) => passkeyRow(key, info.confirmed)));
+  if (!info.passkeys.length) {
+    const none = document.createElement("li");
+    none.textContent = "No passkeys yet.";
+    el("passkey-list").append(none);
+  }
+  (info.confirmed ? el("signin-settings-close") : el("confirm-password")).focus();
+}
+
+function passkeyRow(key, confirmed) {
+  const row = document.createElement("li");
+  const name = document.createElement("span");
+  name.textContent = key.name;
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "danger-btn";
+  remove.textContent = "Remove";
+  remove.setAttribute("aria-label", `Remove passkey ${key.name}`);
+  remove.disabled = !confirmed;
+  remove.addEventListener("click", async () => {
+    try {
+      await change("passkey_remove", { value: key.id });
+      await showSigninSettings();
+    } catch (err) {
+      sayError("passkey-add-error", err.message);
+    }
+  });
+  row.append(name, remove);
+  return row;
+}
+
+el("signin-settings-btn").addEventListener("click", () => {
+  el("settings-menu").hidden = true;
+  el("settings-btn").setAttribute("aria-expanded", "false");
+  showSigninSettings().catch((err) => showFailure(err.message));
+});
+
+el("signin-settings-close").addEventListener("click", () => {
+  for (const id of ["new-recovery-list", "totp-form"]) el(id).hidden = true;
+  showApp();
+});
+
+onSubmit("confirm-form", "confirm-error", async () => {
+  await post("/account/confirm", { password: el("confirm-password").value, code: el("confirm-code").value });
+  el("confirm-password").value = "";
+  el("confirm-code").value = "";
+  await showSigninSettings();
+});
+
+function onClick(buttonId, errorId, work) {
+  el(buttonId).addEventListener("click", async () => {
+    sayError(errorId, "");
+    el(buttonId).disabled = true;
+    try {
+      await work();
+    } catch (err) {
+      sayError(errorId, err.message);
+    } finally {
+      el(buttonId).disabled = false;
+    }
+  });
+}
+
+onClick("passkey-add-btn", "passkey-add-error", async () => {
+  const name = el("passkey-name").value.trim() || "Passkey";
+  const req = await change("passkey_options");
+  let cred;
+  try {
+    cred = await navigator.credentials.create({ publicKey: {
+      challenge: fromB64(req.challenge),
+      rp: { id: req.rp_id, name: "Notespice" },
+      user: { id: fromB64(req.user_id), name: req.username, displayName: req.username },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+      excludeCredentials: req.ids.map((id) => ({ type: "public-key", id: fromB64(id) })),
+      authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+      attestation: "none",
+      timeout: 120000,
+    } });
+  } catch (err) {
+    throw new Error(err.name === "NotAllowedError" ? "The passkey was not made. Try again" : err.message);
+  }
+  await change("passkey_add", { passkey: {
+    name,
+    id: toB64(cred.rawId),
+    public_key: toB64(cred.response.getPublicKey()),
+    algorithm: cred.response.getPublicKeyAlgorithm(),
+    client_data_json: toB64(cred.response.clientDataJSON),
+    authenticator_data: toB64(cred.response.getAuthenticatorData()),
+  } });
+  el("passkey-name").value = "";
+  sessionInfo.has_passkeys = true;
+  await showSigninSettings();
+});
+
+onClick("totp-change-btn", "totp-error", async () => {
+  const reply = await change("authenticator_begin");
+  el("totp-qr").src = reply.qr;
+  el("totp-key").textContent = reply.key;
+  el("totp-form").hidden = false;
+  el("totp-code").focus();
+});
+
+onSubmit("totp-form", "totp-error", async () => {
+  await change("authenticator_finish", { code: el("totp-code").value });
+  el("totp-code").value = "";
+  el("totp-form").hidden = true;
+});
+
+onClick("recovery-new-btn", "recovery-error", async () => {
+  const reply = await change("recovery_codes");
+  fillCodes("new-recovery-list", reply.recovery_codes);
+  el("new-recovery-list").hidden = false;
+  el("recovery-left").textContent = "Keep these new codes somewhere safe. The old ones no longer work.";
+});
+
+onSubmit("password-form", "password-error", async () => {
+  await change("password", { value: el("new-password").value });
+  el("new-password").value = "";
+});
+
+el("site-address").addEventListener("change", async () => {
+  sayError("address-error", "");
+  try {
+    const reply = await change("site_address", { value: el("site-address").value });
+    el("site-address").value = reply.origin;
+  } catch (err) {
+    sayError("address-error", err.message);
+  }
+});
+
+el("sign-out-others-btn").addEventListener("click", () => change("sign_out_others").catch((err) => showFailure(err.message)));
 
 el("logout-btn").addEventListener("click", async () => {
   await flushPendingSave();
@@ -460,7 +699,7 @@ const MD_PUNCT = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 const MD_ENTITY = /&(#\d{1,7}|#x[\da-f]{1,6}|amp|lt|gt|quot|apos);/i;
 const MD_ENTITY_AHEAD = new RegExp("^" + MD_ENTITY.source, "i");
 const MD_ESCAPE_OR_CODE = new RegExp("\\\\(" + MD_PUNCT.source + ")|(?<!`)(`+)([\\s\\S]*?[^`])\\2(?!`)|" + MD_ENTITY.source, "gi");
-const MD_TEXT_SPECIALS = /[\\`*~_&[\]]|<(?=br\s*\/?>)/gi;
+const MD_TEXT_SPECIALS = /[\\`*~_&[\]]|<(?=[a-z/!?])/gi;
 const ENTITY_NAMES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 function decodeEntity(name) {
@@ -678,7 +917,8 @@ function readFence(ctx, i) {
   i++;
   while (i < ctx.lines.length && !closer.test(ctx.lines[i])) { code.push(ctx.lines[i].replace(indent, "")); i++; }
   i = Math.min(i + 1, ctx.lines.length);
-  ctx.html += "<pre" + srcAttr(ctx, start, i) + (lang ? ' data-lang="' + escapeHtml(lang) + '"' : "") + "><code>" + escapeHtml(code.join("\n")) + "</code></pre>";
+  const text = code.join("\n") + (code.length > 1 && code[code.length - 1] === "" ? "\n" : "");
+  ctx.html += "<pre" + srcAttr(ctx, start, i) + (lang ? ' data-lang="' + escapeHtml(lang) + '"' : "") + "><code>" + escapeHtml(text) + "</code></pre>";
   return i;
 }
 
@@ -735,8 +975,8 @@ function readCallout(ctx, i) {
   while (body.length && body[0].trim() === "") body.shift();
   while (body.length && body[body.length - 1].trim() === "") body.pop();
   const bodyText = body.map(inlineMdToHtml).join("<br>");
-  ctx.html += '<div class="md-alert md-alert-' + alertType.toLowerCase() + '"' + srcAttr(ctx, start, i) + '><p class="md-alert-title">' +
-    alertType.charAt(0) + alertType.slice(1).toLowerCase() + "</p>" + (bodyText ? "<p>" + bodyText + "</p>" : "") + "</div>";
+  ctx.html += '<div class="md-alert md-alert-' + alertType.toLowerCase() + '"' + srcAttr(ctx, start, i) + '><p class="md-alert-title" contenteditable="false">' +
+    alertType.charAt(0) + alertType.slice(1).toLowerCase() + "</p><p>" + (bodyText || "<br>") + "</p></div>";
   return i;
 }
 
@@ -954,7 +1194,7 @@ function alertToMd(node) {
   const type = Array.from(node.classList).find((c) => c.indexOf("md-alert-") === 0).replace("md-alert-", "").toUpperCase();
   const bodyP = node.querySelector("p:not(.md-alert-title)");
   const bodyText = bodyP ? quoteToMd(bodyP) : "";
-  return "> [!" + type + "]" + (bodyText ? "\n" + bodyText : "");
+  return "> [!" + type + "]" + (/[^>\n]/.test(bodyText) ? "\n" + bodyText : "");
 }
 
 function footnotesToMd(node) {
@@ -1620,8 +1860,7 @@ function enterInCode(sel, preEl) {
     const trimmedText = stripFillers(preEl.textContent).replace(/\n$/, "");
     (codeChild || preEl).textContent = trimmedText;
     if (codeChild) Array.from(preEl.childNodes).forEach((n) => { if (n !== codeChild) n.remove(); });
-    ensureTrailingParagraphAfterCodeBlock();
-    if (preEl.nextElementSibling) placeCaret(preEl.nextElementSibling, false);
+    placeCaret(paragraphBelow(preEl), false);
     return;
   }
   const r = sel.getRangeAt(0);
@@ -1659,15 +1898,20 @@ function insertLineBreak(sel) {
   sel.addRange(range);
 }
 
+const isPlainParagraph = (n) => !!n && n.nodeName === "P" && n.className === "";
+
+function paragraphBelow(block) {
+  if (!isPlainParagraph(block.nextElementSibling)) block.after(document.createElement("p"));
+  return block.nextElementSibling;
+}
+
 function enterInCell(cell) {
   const table = cell.closest("table");
   const rows = Array.from(table.rows);
   const below = rows[rows.indexOf(cell.parentNode) + 1];
   if (below && below.cells[cell.cellIndex]) { placeCaret(below.cells[cell.cellIndex], true); return false; }
-  let next = table.nextElementSibling;
-  const made = !next;
-  if (made) table.after(next = document.createElement("p"));
-  placeCaret(next, false);
+  const made = !isPlainParagraph(table.nextElementSibling);
+  placeCaret(paragraphBelow(table), false);
   return made;
 }
 
@@ -2420,6 +2664,7 @@ onChoice(el("alert-select"), (type) => {
     alert.className = "md-alert md-alert-" + type.toLowerCase();
     const heading = alert.appendChild(document.createElement("p"));
     heading.className = "md-alert-title";
+    heading.contentEditable = "false";
     heading.textContent = type.charAt(0) + type.slice(1).toLowerCase();
     alert.appendChild(document.createElement("p")).textContent = "Add a note here.";
     insertBlock(alert);
@@ -2899,14 +3144,9 @@ buildChoice(el("accent-choice"), window.NotespiceLook.accents, window.NotespiceL
   if (status.version) {
     el("version-link").textContent = "v" + status.version;
   }
+  sessionInfo = status;
   if (status.logged_in) {
-    showApp();
-    try {
-      await loadNotes();
-    } catch (err) {
-      console.error("Failed to load notes on page load:", err);
-      showFailure("Logged in, but your notes would not load: " + err.message);
-    }
+    await enterApp();
     return;
   }
   showLogin();

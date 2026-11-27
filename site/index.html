@@ -283,9 +283,6 @@ Back by **noon**.</pre>
     <span class="key">image</span>: <span class="str">ghcr.io/gh-lm/notespice:latest</span>
     <span class="key">container_name</span>: <span class="str">notespice</span>
     <span class="key">restart</span>: <span class="str">unless-stopped</span>
-    <span class="key">environment</span>:
-      <span class="key">NOTES_USERNAME</span>: <span class="str">"admin"</span>
-      <span class="key">NOTES_PASSWORD</span>: <span class="str">"changeMe!"</span>
     <span class="key">volumes</span>:
       - <span class="str">/opt/media/notes:/notes</span>
       - <span class="str">/opt/notespice:/data</span>
@@ -295,9 +292,9 @@ Back by **noon**.</pre>
         <ol class="steps">
     <li><strong>Create the data folders</strong><code>sudo mkdir -p /opt/media/notes /opt/notespice</code></li>
     <li><strong>Start the container</strong><code>docker compose up -d</code></li>
-    <li><strong>Open it</strong><span>Visit <code>http://your-server:8080</code> and write your first note</span></li>
+    <li><strong>Open it</strong><span>Visit <code>http://your-server:8080</code>, finish set-up with the code from the server log, and write your first note</span></li>
   </ol>
-        <p class="closer">That is the whole thing. No account to create, no plan to choose, and nothing to cancel later. If you stop using it tomorrow, your notes are already sitting in a folder you own.</p>
+        <p class="closer">That is the whole thing. Nothing to sign up for, no plan to choose, and nothing to cancel later. If you stop using it tomorrow, your notes are already sitting in a folder you own.</p>
       </div>
     </div>
   </div>

@@ -6,9 +6,11 @@
 // published by the Free Software Foundation. It is distributed WITHOUT
 // ANY WARRANTY; see the LICENSE file, or <https://www.gnu.org/licenses/>.
 
+mod account;
 mod auth;
 mod handlers;
 mod search;
+mod signin;
 mod store;
 
 use auth::Auth;
@@ -36,31 +38,7 @@ fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
 }
 
-#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .init();
-
-    let username = env_or("NOTES_USERNAME", "admin");
-    let password = std::env::var("NOTES_PASSWORD").map_err(|_| {
-        anyhow::anyhow!(
-            "NOTES_PASSWORD environment variable is required, set it to a strong password"
-        )
-    })?;
-    if password.len() < 8 {
-        anyhow::bail!("NOTES_PASSWORD must be at least 8 characters");
-    }
-    let notes_dir = PathBuf::from(env_or("NOTES_DIR", "/notes"));
-    let data_dir = PathBuf::from(env_or("NOTES_DATA_DIR", "/data"));
-    let port: u16 = env_or("NOTES_PORT", "8080").parse()?;
-    let secure_cookies = env_or("NOTES_INSECURE_COOKIES", "false") != "true";
-
-    let store = Store::new(notes_dir, data_dir)?;
-    let search = SearchIndex::new();
-
+fn index_existing(store: &Store, search: &SearchIndex) -> anyhow::Result<()> {
     let notes = store.list()?;
     let mut loaded = Vec::with_capacity(notes.len());
     for meta in &notes {
@@ -70,25 +48,19 @@ async fn main() -> anyhow::Result<()> {
     }
     search.rebuild(loaded.iter().map(|(t, c)| (t.as_str(), c.as_str())));
     tracing::info!("indexed {} existing note(s)", loaded.len());
+    Ok(())
+}
 
-    let auth = Auth::new(username, &password)?;
-
-    let state = Arc::new(AppState {
-        store,
-        search,
-        auth,
-        secure_cookies,
-    });
-
-    if !secure_cookies {
-        tracing::warn!(
-            "NOTES_INSECURE_COOKIES=true, session cookies will be sent without the Secure flag. \
-             Only use this for local testing over plain HTTP, never in production."
-        );
-    }
-
+fn build_router(state: Arc<AppState>) -> Router {
     let api = Router::new()
-        .route("/login", post(handlers::login))
+        .route("/login", post(signin::login))
+        .route("/login/code", post(signin::login_code))
+        .route("/login/passkey/options", post(signin::passkey_options))
+        .route("/login/passkey", post(signin::passkey_login))
+        .route("/setup/begin", post(signin::setup_begin))
+        .route("/setup/finish", post(signin::setup_finish))
+        .route("/account", get(signin::account).post(signin::change))
+        .route("/account/confirm", post(signin::confirm))
         .route("/logout", post(handlers::logout))
         .route("/session", get(handlers::session_status))
         .route(
@@ -108,7 +80,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/export", get(handlers::export_notes))
         .route("/import", post(handlers::import_notes));
 
-    let app = Router::new()
+    Router::new()
         .nest("/api", api)
         .fallback_service(ServeDir::new("static").append_index_html_on_directories(true))
         .layer(RequestBodyLimitLayer::new(25 * 1024 * 1024))
@@ -133,7 +105,68 @@ async fn main() -> anyhow::Result<()> {
             HeaderValue::from_static("no-referrer"),
         ))
         .layer(TraceLayer::new_for_http())
-        .with_state(state);
+        .with_state(state)
+}
+
+/// `notespice reset-login`: removes the login account so set-up runs again.
+/// Notes are not touched.
+fn reset_login(data_dir: &std::path::Path) -> anyhow::Result<()> {
+    let path = data_dir.join("account.json");
+    match std::fs::remove_file(&path) {
+        Ok(()) => println!("Login removed. Restart Notespice and finish set-up in the browser."),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => println!("There is no login to remove."),
+        Err(e) => anyhow::bail!("could not remove {}: {e}", path.display()),
+    }
+    Ok(())
+}
+
+#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+
+    let notes_dir = PathBuf::from(env_or("NOTES_DIR", "/notes"));
+    let data_dir = PathBuf::from(env_or("NOTES_DATA_DIR", "/data"));
+    if std::env::args().nth(1).as_deref() == Some("reset-login") {
+        return reset_login(&data_dir);
+    }
+    let port: u16 = env_or("NOTES_PORT", "8080").parse()?;
+    let secure_cookies = env_or("NOTES_INSECURE_COOKIES", "false") != "true";
+
+    let store = Store::new(notes_dir, data_dir.clone())?;
+    let search = SearchIndex::new();
+
+    index_existing(&store, &search)?;
+
+    let legacy_password = std::env::var("NOTES_PASSWORD").ok().filter(|p| !p.is_empty());
+    let auth = Auth::new(data_dir, legacy_password.as_deref())?;
+    if auth.setup_needed() {
+        tracing::warn!(
+            "set-up is not finished. Open Notespice in a browser and enter this set-up code: {}",
+            auth.setup_code()
+        );
+    } else if legacy_password.is_some() {
+        tracing::warn!("NOTES_PASSWORD is no longer used and can be removed from the settings");
+    }
+
+    let state = Arc::new(AppState {
+        store,
+        search,
+        auth,
+        secure_cookies,
+    });
+
+    if !secure_cookies {
+        tracing::warn!(
+            "NOTES_INSECURE_COOKIES=true, session cookies will be sent without the Secure flag. \
+             Only use this for local testing over plain HTTP, never in production."
+        );
+    }
+
+    let app = build_router(state);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     tracing::info!("listening on {addr}");

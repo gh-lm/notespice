@@ -35,24 +35,26 @@ def esc(text):
     return html.escape(text, quote=False)
 
 
-def inline(text):
-    """Links, code spans, emphasis and bare autolinks.
+def inline(text, parts=None):
+    """Code spans, links, emphasis and bare autolinks.
 
-    Links come out first so that a label containing a code span still becomes
-    a link, and both are parked as placeholders so that escaping the plain
-    text afterwards cannot touch the markup already built.
+    Code spans come out first, so a link written inside one stays literal
+    text. Built markup is parked as a placeholder, in one list shared with
+    nested link labels, so escaping the plain text cannot touch it.
     """
-    parts = []
+    if parts is None:
+        parts = []
+        text = text.replace("\x00", "")
 
     def stash(markup):
         parts.append(markup)
         return "\x00%d\x00" % (len(parts) - 1)
 
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
-    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)",
-                  lambda m: stash(_link(m.group(2), inline(m.group(1)))), text)
     text = re.sub(r"`([^`]+)`",
                   lambda m: stash("<code>%s</code>" % esc(m.group(1))), text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)",
+                  lambda m: stash(_link(m.group(2), inline(m.group(1), parts))), text)
     text = esc(text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", text)
     text = re.sub(r"(?<![*\w])\*([^*\s][^*]*)\*(?!\*)", r"<em>\1</em>", text)
@@ -82,6 +84,61 @@ def slug_of(text):
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", bare)).strip("-")
 
 
+BLOCK_START = ("#", ">", "|", "```")
+LIST_ITEM = re.compile(r"^(\s*)([-*]|\d+\.)\s+(.*)$")
+
+
+def _fence(lines, i):
+    """A fenced code block starting at line i, and the line after it."""
+    i += 1
+    body = []
+    while i < len(lines) and not lines[i].strip().startswith("```"):
+        body.append(lines[i])
+        i += 1
+    while body and not body[0].strip():
+        body.pop(0)
+    pad = min((len(x) - len(x.lstrip()) for x in body if x.strip()), default=0)
+    return ("<pre><code>%s</code></pre>" % esc("\n".join(x[pad:] for x in body)),
+            i + 1)
+
+
+def _quote(lines, i):
+    body = []
+    while i < len(lines) and lines[i].strip().startswith(">"):
+        body.append(re.sub(r"^\s*>\s?", "", lines[i]))
+        i += 1
+    return ("<blockquote><p>%s</p></blockquote>"
+            % inline(" ".join(x.strip() for x in body if x.strip())), i)
+
+
+def _table(lines, i):
+    rows = []
+    while i < len(lines) and lines[i].strip().startswith("|"):
+        rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+        i += 1
+    head, body = rows[0], rows[1:]
+    if body and all(set(c) <= set("-: ") for c in body[0]):
+        body = body[1:]
+    out = ['<div class="table-wrap"><table><thead><tr>%s</tr></thead><tbody>'
+           % "".join("<th>%s</th>" % inline(c) for c in head)]
+    out += ["<tr>%s</tr>" % "".join("<td>%s</td>" % inline(c) for c in row)
+            for row in body]
+    out.append("</tbody></table></div>")
+    return "\n".join(out), i
+
+
+def _wrapped(lines, i, need_indent):
+    """The wrapped continuation lines from line i, and the line after them."""
+    more = []
+    while (i < len(lines) and lines[i].strip()
+           and not LIST_ITEM.match(lines[i])
+           and not lines[i].strip().startswith(BLOCK_START)
+           and (lines[i].startswith(" ") or not need_indent)):
+        more.append(lines[i].strip())
+        i += 1
+    return more, i
+
+
 def convert(md, releases=False):
     """Markdown to the handful of HTML blocks the stylesheet knows about."""
     lines = md.split("\n")
@@ -97,29 +154,19 @@ def convert(md, releases=False):
             out.append("</%s>" % open_list)
             open_list = None
 
+    blocks = (("```", _fence), (">", _quote), ("|", _table))
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
+        block = next((f for mark, f in blocks if stripped.startswith(mark)), None)
 
-        if not stripped:
+        if not stripped or block:
             close_list()
-            i += 1
-            continue
-
-        if stripped.startswith("```"):
-            close_list()
-            i += 1
-            body = []
-            while i < len(lines) and not lines[i].strip().startswith("```"):
-                body.append(lines[i])
+            if block:
+                html_block, i = block(lines, i)
+                out.append(html_block)
+            else:
                 i += 1
-            i += 1
-            while body and not body[0].strip():
-                body.pop(0)
-            pad = min((len(x) - len(x.lstrip()) for x in body if x.strip()),
-                      default=0)
-            out.append("<pre><code>%s</code></pre>"
-                       % esc("\n".join(x[pad:] for x in body)))
             continue
 
         m = re.match(r"^(#{1,4})\s+(.*)$", stripped)
@@ -127,70 +174,31 @@ def convert(md, releases=False):
             close_list()
             next_number = 1
             level = len(m.group(1))
+            i += 1
             if level == 1:
-                i += 1
                 continue
             if releases and level == 2:
-                if in_release:
-                    out.append("</div>")
-                out.append('<div class="release">')
+                out.append('</div>\n<div class="release">' if in_release
+                           else '<div class="release">')
                 in_release = True
             text = inline(m.group(2))
-            out.append('<h%d id="%s">%s</h%d>'
-                       % (level, slug_of(text), text, level))
-            i += 1
+            out.append('<h%d id="%s">%s</h%d>' % (level, slug_of(text), text, level))
             continue
 
-        if stripped.startswith(">"):
-            close_list()
-            body = []
-            while i < len(lines) and lines[i].strip().startswith(">"):
-                body.append(re.sub(r"^\s*>\s?", "", lines[i]))
-                i += 1
-            out.append("<blockquote><p>%s</p></blockquote>"
-                       % inline(" ".join(x.strip() for x in body if x.strip())))
-            continue
-
-        if stripped.startswith("|"):
-            close_list()
-            rows = []
-            while i < len(lines) and lines[i].strip().startswith("|"):
-                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
-                i += 1
-            head, body = rows[0], rows[1:]
-            if body and all(set(c) <= set("-: ") for c in body[0]):
-                body = body[1:]
-            out.append('<div class="table-wrap"><table><thead><tr>%s</tr></thead><tbody>'
-                       % "".join("<th>%s</th>" % inline(c) for c in head))
-            for row in body:
-                out.append("<tr>%s</tr>"
-                           % "".join("<td>%s</td>" % inline(c) for c in row))
-            out.append("</tbody></table></div>")
-            continue
-
-        m = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
+        m = LIST_ITEM.match(line)
         if m:
-            indent, marker, text = m.group(1), m.group(2), m.group(3)
+            indent, marker, text = m.groups()
+            more, i = _wrapped(lines, i + 1, need_indent=True)
             kind = "ul" if marker in "-*" else "ol"
-            i += 1
-            while (i < len(lines) and lines[i].strip()
-                   and not re.match(r"^\s*([-*]|\d+\.)\s+", lines[i])
-                   and not lines[i].strip().startswith(("#", ">", "|", "```"))
-                   and lines[i].startswith(" ")):
-                text += " " + lines[i].strip()
-                i += 1
             if open_list != kind:
                 close_list()
-                if kind == "ol":
-                    out.append('<ol start="%d">' % next_number if next_number > 1
-                               else "<ol>")
-                else:
-                    out.append("<ul>")
+                out.append('<ol start="%d">' % next_number if kind == "ol" and next_number > 1
+                           else "<%s>" % kind)
                 open_list = kind
             if kind == "ol":
                 next_number = int(marker.rstrip(".")) + 1
-            cls = ' class="sub"' if indent else ""
-            out.append("<li%s>%s</li>" % (cls, inline(text)))
+            out.append("<li%s>%s</li>" % (' class="sub"' if indent else "",
+                                          inline(" ".join([text] + more))))
             continue
 
         if re.fullmatch(r"!\[[^\]]*\]\([^)]*\)", stripped):
@@ -198,14 +206,8 @@ def convert(md, releases=False):
             continue
 
         close_list()
-        body = [stripped]
-        i += 1
-        while (i < len(lines) and lines[i].strip()
-               and not re.match(r"^\s*([-*]|\d+\.)\s+", lines[i])
-               and not lines[i].strip().startswith(("#", ">", "|", "```"))):
-            body.append(lines[i].strip())
-            i += 1
-        out.append("<p>%s</p>" % inline(" ".join(body)))
+        more, i = _wrapped(lines, i + 1, need_indent=False)
+        out.append("<p>%s</p>" % inline(" ".join([stripped] + more)))
 
     close_list()
     if in_release:
@@ -256,7 +258,7 @@ def build_tarball():
                             capture_output=True, text=True).stdout.split()
     keep = [f for f in listed
             if not f.startswith(("site/", ".claude/"))
-            and f not in ("charlie-tasks.md", "tools/push_public.sh")]
+            and f != "charlie-tasks.md"]
     assert len(keep) > 20, "only %d files to pack, something is wrong" % len(keep)
     listing = ROOT / "tools" / ".sourcelist"
     listing.write_text("\n".join(keep) + "\n")

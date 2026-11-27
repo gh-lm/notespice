@@ -16,22 +16,144 @@
 </head>
 <body>
   <div id="login-screen" class="screen" hidden>
-    <form id="login-form" class="login-card">
+    <div class="login-card">
       <div class="brand-lockup">
         <img src="/images/notespice-mark-192.png" alt="" width="36" height="36" />
         <h1>Notespice</h1>
       </div>
-      <label>
-        Username
-        <input type="text" id="login-username" autocomplete="username" required />
-      </label>
-      <label>
-        Password
-        <input type="password" id="login-password" autocomplete="current-password" required />
-      </label>
-      <button type="submit" class="primary-btn">Log in</button>
-      <p id="login-error" class="error" hidden></p>
-    </form>
+
+      <div id="passkey-step" class="login-step" hidden>
+        <button type="button" id="passkey-btn" class="primary-btn">Log in with a passkey</button>
+        <p id="passkey-error" class="error" hidden></p>
+        <p class="step-divider"><span>or</span></p>
+      </div>
+
+      <form id="login-form" class="login-step" hidden>
+        <label>
+          Username
+          <input type="text" id="login-username" autocomplete="username" required />
+        </label>
+        <label>
+          Password
+          <input type="password" id="login-password" autocomplete="current-password" required />
+        </label>
+        <p id="login-error" class="error" hidden></p>
+        <button type="submit" class="primary-btn">Continue</button>
+      </form>
+
+      <form id="code-form" class="login-step" hidden>
+        <label>
+          Code from the authenticator app
+          <input type="text" id="login-code" autocomplete="one-time-code" inputmode="numeric" required />
+        </label>
+        <p class="hint">A recovery code works here too.</p>
+        <p id="code-error" class="error" hidden></p>
+        <button type="submit" class="primary-btn">Log in</button>
+      </form>
+
+      <form id="setup-form" class="login-step" hidden>
+        <p class="hint">Finish set-up. The set-up code is in the server log, or use the old NOTES_PASSWORD.</p>
+        <label>
+          Set-up code
+          <input type="text" id="setup-proof" autocomplete="off" required />
+        </label>
+        <label>
+          Username
+          <input type="text" id="setup-username" autocomplete="username" maxlength="64" required />
+        </label>
+        <label>
+          Password
+          <input type="password" id="setup-password" autocomplete="new-password" minlength="12" required />
+        </label>
+        <p class="hint">At least 12 characters.</p>
+        <p id="setup-error" class="error" hidden></p>
+        <button type="submit" class="primary-btn">Continue</button>
+      </form>
+
+      <form id="setup-code-form" class="login-step" hidden>
+        <p class="hint">Scan this with an authenticator app, then enter the code it shows.</p>
+        <img id="setup-qr" class="qr" alt="QR code for the authenticator app" width="200" height="200" />
+        <p class="hint">Or type this key: <code id="setup-key" class="secret-key"></code></p>
+        <label>
+          Code from the authenticator app
+          <input type="text" id="setup-code" autocomplete="one-time-code" inputmode="numeric" required />
+        </label>
+        <p id="setup-code-error" class="error" hidden></p>
+        <button type="submit" class="primary-btn">Finish set-up</button>
+      </form>
+
+      <div id="recovery-step" class="login-step" hidden>
+        <p class="hint">Keep these recovery codes somewhere safe. Each one logs in once if the phone is lost. They are not shown again.</p>
+        <ol id="recovery-list" class="recovery-list"></ol>
+        <button type="button" id="recovery-done-btn" class="primary-btn">Open notes</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="signin-settings-screen" class="screen" hidden>
+    <div class="settings-card">
+      <div class="settings-head">
+        <h1>Login settings</h1>
+        <button type="button" id="signin-settings-close" class="text-btn">Back to notes</button>
+      </div>
+
+      <form id="confirm-form" class="settings-section">
+        <p class="hint">Confirm with the password and a code to change anything here. It lasts ten minutes.</p>
+        <label>Password <input type="password" id="confirm-password" autocomplete="current-password" required /></label>
+        <label>Code from the authenticator app <input type="text" id="confirm-code" autocomplete="one-time-code" inputmode="numeric" required /></label>
+        <p id="confirm-error" class="error" hidden></p>
+        <button type="submit" class="primary-btn">Confirm</button>
+      </form>
+
+      <div id="signin-sections">
+        <section class="settings-section" aria-labelledby="passkeys-title">
+          <h2 id="passkeys-title">Passkeys</h2>
+          <ul id="passkey-list" class="passkey-list"></ul>
+          <label>Name for a new passkey <input type="text" id="passkey-name" maxlength="60" placeholder="Phone" /></label>
+          <p id="passkey-add-error" class="error" hidden></p>
+          <button type="button" id="passkey-add-btn" class="primary-btn" data-needs-confirm>Add passkey</button>
+        </section>
+
+        <section class="settings-section" aria-labelledby="totp-title">
+          <h2 id="totp-title">Authenticator app</h2>
+          <button type="button" id="totp-change-btn" class="primary-btn" data-needs-confirm>Change app</button>
+          <form id="totp-form" hidden>
+            <img id="totp-qr" class="qr" alt="QR code for the new authenticator app" width="200" height="200" />
+            <p class="hint">Or type this key: <code id="totp-key" class="secret-key"></code></p>
+            <label>Code from the new app <input type="text" id="totp-code" autocomplete="one-time-code" inputmode="numeric" required /></label>
+            <button type="submit" class="primary-btn">Use this app</button>
+          </form>
+          <p id="totp-error" class="error" hidden></p>
+        </section>
+
+        <section class="settings-section" aria-labelledby="recovery-title">
+          <h2 id="recovery-title">Recovery codes</h2>
+          <p id="recovery-left" class="hint"></p>
+          <ol id="new-recovery-list" class="recovery-list" hidden></ol>
+          <p id="recovery-error" class="error" hidden></p>
+          <button type="button" id="recovery-new-btn" class="primary-btn" data-needs-confirm>Make new codes</button>
+        </section>
+
+        <form id="password-form" class="settings-section" aria-labelledby="password-title">
+          <h2 id="password-title">Password</h2>
+          <label>New password <input type="password" id="new-password" autocomplete="new-password" minlength="12" required /></label>
+          <p class="hint">At least 12 characters. Other devices are logged out.</p>
+          <p id="password-error" class="error" hidden></p>
+          <button type="submit" class="primary-btn" data-needs-confirm>Change password</button>
+        </form>
+
+        <section class="settings-section" aria-labelledby="address-title">
+          <h2 id="address-title">Site address</h2>
+          <label>Address passkeys belong to <input type="url" id="site-address" autocomplete="off" data-needs-confirm /></label>
+          <p class="hint">Passkeys work only at this address. Changing it stops existing passkeys working.</p>
+          <p id="address-error" class="error" hidden></p>
+        </section>
+
+        <section class="settings-section">
+          <button type="button" id="sign-out-others-btn" class="primary-btn">Log out other devices</button>
+        </section>
+      </div>
+    </div>
   </div>
 
   <div id="app-screen" class="screen" hidden>
@@ -76,6 +198,10 @@
               <span>Import notes</span>
             </button>
             <input type="file" id="import-file-input" accept=".md,.zip" hidden />
+            <button type="button" id="signin-settings-btn" class="menu-item" data-demo-hide>
+              <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.25" y="7" width="9.5" height="6.75" rx="1.25"/><path d="M5.5 7V5A2.5 2.5 0 0 1 10.5 5V7"/></svg>
+              <span>Login settings</span>
+            </button>
             <button type="button" id="logout-btn" class="menu-item" data-demo-hide>
               <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.25 2.25H4A1.25 1.25 0 0 0 2.75 3.5V12.5A1.25 1.25 0 0 0 4 13.75H9.25"/><path d="M6.5 8L14 8"/><path d="M11.25 5.25L14 8L11.25 10.75"/></svg>
               <span>Log out</span>

@@ -1,7 +1,7 @@
 // Notespice end-to-end Writer <-> Markdown round-trip suite.
 const { chromium } = require('playwright');
 
-const BASE = process.env.NOTES_TEST_URL || 'http://127.0.0.1:8099/';
+const server = require('./server');
 
 const SINK = [
   '# Trip notes',
@@ -72,9 +72,13 @@ const MD_CASES = [
   { name: 'footnote', md: 'a[^1]\n\n[^1]: note text' },
   { name: 'heading with bold', md: '# A **b**' },
   { name: 'kitchen sink', md: SINK },
+  { name: 'code block ending in a blank line', md: '```\ncode\n\n```' },
+  { name: 'callout with no body', md: '> [!TIP]' },
+  { name: 'text that looks like an HTML tag', md: 'a \\<b> c' },
 ];
 
 (async () => {
+  const running = await server.start(Number(process.env.ROUNDTRIP_TEST_PORT || 8096));
   const browser = await chromium.launch({
     args: ['--no-sandbox'],
   });
@@ -100,12 +104,7 @@ const MD_CASES = [
     await page.waitForSelector('.ask-panel', { state: 'detached', timeout: 5000 });
   }
 
-  await page.goto(BASE);
-  await page.waitForSelector('#login-username', { timeout: 10000 });
-  await page.fill('#login-username', 'admin');
-  await page.fill('#login-password', 'demo1234');
-  await page.click('#login-form button[type=submit]');
-  await page.waitForSelector('#new-note-btn', { timeout: 10000 });
+  await server.setUp(page, running);
 
 
   async function freshNote() {
@@ -201,6 +200,45 @@ const MD_CASES = [
     record('B: ' + name, res === true && stable,
       res === true && stable ? {} : { dom, md1, md2, why: res === true ? 'unstable round-trip' : res });
   }
+
+  async function loadMd(md) {
+    await toRaw();
+    await page.evaluate((md) => {
+      el('raw-textarea').value = md;
+      el('raw-textarea').dispatchEvent(new Event('input', { bubbles: true }));
+    }, md);
+    await toWriter();
+  }
+
+  await actionCase('Enter after a table above a callout keeps the typed word',
+    async () => {
+      await loadMd('| a | b |\n| --- | --- |\n| c | d |\n\n> [!WARNING]\n> x');
+      await page.evaluate(() => placeCaret(Array.from(document.querySelectorAll('#wysiwyg-editor td')).pop(), true));
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('kept');
+    },
+    (md) => (/\| d \|\n\nkept\n\n> \[!WARNING\]\n> x/.test(md) ? true : 'typed word lost or misplaced'));
+
+  await actionCase('Enter after a table above a code block starts a new paragraph',
+    async () => {
+      await loadMd('| a | b |\n| --- | --- |\n| c | d |\n\n```\nx\n```');
+      await page.evaluate(() => placeCaret(Array.from(document.querySelectorAll('#wysiwyg-editor td')).pop(), true));
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('kept');
+    },
+    (md) => (/\| d \|\n\nkept\n\n```\nx\n```/.test(md) ? true : 'typed word went into the code block'));
+
+  await actionCase('typing into an empty callout keeps the text',
+    async () => {
+      await loadMd('> [!TIP]');
+      await page.evaluate(() => placeCaret(document.querySelector('#wysiwyg-editor .md-alert p:not(.md-alert-title)'), false));
+      await page.keyboard.type('kept');
+    },
+    (md) => (md === '> [!TIP]\n> kept' ? true : 'callout text lost'));
+
+  await actionCase('a typed HTML tag stays text in other Markdown readers',
+    async () => { await page.keyboard.type('a <b> c'); },
+    (md) => (md === 'a \\<b> c' ? true : 'tag not escaped'));
 
   await actionCase('type, select-all, Bold button',
     async () => { await typeAndSelectAll('hello world'); await cmd('bold'); },
@@ -1154,4 +1192,5 @@ const MD_CASES = [
     for (const f of failures) console.log(JSON.stringify(f, null, 1));
   }
   await browser.close();
+  running.stop();
 })().catch(e => { console.error(e); process.exit(1); });

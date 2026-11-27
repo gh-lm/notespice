@@ -57,7 +57,8 @@ the frontend and the Dockerfile. It does not cover:
 
 So a report can focus on what is genuinely new, the
 [Security section of the README](./README.md#security) lists what is
-already built in: Argon2id password hashing, server-side session
-tokens, per-IP login rate limiting, allow-list filename sanitisation
+already built in: passkeys, or a password plus an authenticator code,
+Argon2id password hashing, server-side session tokens, per-IP login
+rate limiting, allow-list filename sanitisation
 against path traversal, a non-root container user, OS packages patched
 at every build, and capped request and import sizes.
