@@ -1,5 +1,5 @@
 // Notespice - a self-hosted, database-less markdown notes app.
-// Copyright (C) 2026 Lightmorphic Ltd.
+// Copyright (C) 2026 the Notespice authors.
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License version 3, as
@@ -12,6 +12,7 @@ mod search;
 mod store;
 
 use auth::Auth;
+use axum::http::{header, HeaderValue};
 use axum::routing::{get, post};
 use axum::Router;
 use search::SearchIndex;
@@ -19,7 +20,6 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use store::Store;
-use axum::http::{header, HeaderValue};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -36,16 +36,11 @@ fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
 }
 
-// Two worker threads, not one per CPU core. This is a single-person
-// notes app: the default would park a thread (and its stack) per core
-// on a big home-lab box for no benefit. Two still means a slow request
-// - a large export, say - can't stall everything else.
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
 
@@ -58,12 +53,6 @@ async fn main() -> anyhow::Result<()> {
     if password.len() < 8 {
         anyhow::bail!("NOTES_PASSWORD must be at least 8 characters");
     }
-    // Two separate directories, on purpose: NOTES_DIR is the actual
-    // vault (notes + their files/ subfolder) - back this up, sync it,
-    // whatever you like. NOTES_DATA_DIR is app-only bookkeeping
-    // (the recently-viewed list and the pinned-notes list) that isn't
-    // a note at all; losing it just resets sidebar ordering and
-    // unpins everything, nothing more.
     let notes_dir = PathBuf::from(env_or("NOTES_DIR", "/notes"));
     let data_dir = PathBuf::from(env_or("NOTES_DATA_DIR", "/data"));
     let port: u16 = env_or("NOTES_PORT", "8080").parse()?;
@@ -72,10 +61,6 @@ async fn main() -> anyhow::Result<()> {
     let store = Store::new(notes_dir, data_dir)?;
     let search = SearchIndex::new();
 
-    // Build the search index from whatever's already on disk. The
-    // index is purely a cache - if this app has never run before,
-    // or someone dropped .md files in by hand, this is where they
-    // get picked up.
     let notes = store.list()?;
     let mut loaded = Vec::with_capacity(notes.len());
     for meta in &notes {
@@ -126,13 +111,7 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .nest("/api", api)
         .fallback_service(ServeDir::new("static").append_index_html_on_directories(true))
-        .layer(RequestBodyLimitLayer::new(25 * 1024 * 1024)) // 25MB - covers the 20MB attachment cap plus multipart overhead
-        // Security headers set by the app itself, so every deployment
-        // gets them, proxied or not. The CSP allows exactly what the
-        // frontend actually does: own-origin scripts only (app.js has
-        // no inline scripts), inline styles (contenteditable editing
-        // needs them), and images from anywhere over https since notes
-        // can embed images by URL.
+        .layer(RequestBodyLimitLayer::new(25 * 1024 * 1024))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(

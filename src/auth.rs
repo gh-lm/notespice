@@ -24,7 +24,7 @@ use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 pub const SESSION_COOKIE_NAME: &str = "notespice_session";
-const SESSION_LIFETIME: Duration = Duration::from_secs(60 * 60 * 24 * 14); // 14 days
+const SESSION_LIFETIME: Duration = Duration::from_secs(60 * 60 * 24 * 14);
 const MAX_LOGIN_ATTEMPTS: u32 = 8;
 const LOGIN_ATTEMPT_WINDOW: Duration = Duration::from_secs(15 * 60);
 
@@ -69,14 +69,6 @@ impl Auth {
 
     fn record_failed_attempt(&self, client_key: &str) {
         let mut attempts = self.login_attempts.write().unwrap();
-        // Bound memory growth: an attacker with access to many source
-        // addresses (trivial with IPv6's address space) could otherwise
-        // accumulate unbounded entries here, since an entry only gets
-        // touched again if that same exact IP comes back. Sweeping on
-        // every failed attempt keeps this self-limiting even under
-        // sustained attack, at the cost of an O(n) scan proportional to
-        // exactly the entries this same growth would otherwise leave
-        // behind forever.
         attempts.retain(|_, (_, first_attempt)| first_attempt.elapsed() < LOGIN_ATTEMPT_WINDOW);
         let entry = attempts
             .entry(client_key.to_string())
@@ -123,12 +115,9 @@ impl Auth {
     fn create_session(&self) -> String {
         let mut bytes = [0u8; 32];
         OsRng.fill_bytes(&mut bytes);
-        let token = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, bytes);
+        let token =
+            base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, bytes);
         let mut sessions = self.sessions.write().unwrap();
-        // Same bounded-growth reasoning as record_failed_attempt: an
-        // expired session otherwise sits in memory forever unless
-        // validate_session happens to be called again with that exact
-        // token. Sweeping here keeps this self-limiting.
         sessions.retain(|_, created| created.elapsed() < SESSION_LIFETIME);
         sessions.insert(token.clone(), Instant::now());
         token
@@ -155,8 +144,6 @@ impl Auth {
 /// first differ, to avoid leaking length/content via response timing.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
-        // Still walk a full comparison of equal length so this branch
-        // doesn't return meaningfully faster than the equal-length path.
         let filler = vec![0u8; a.len()];
         let mut _diff = 0u8;
         for (x, y) in a.iter().zip(filler.iter()) {

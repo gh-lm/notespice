@@ -3,29 +3,29 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="theme-color" content="#FFC107" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apps.lightmorphic.com; style-src 'self'; img-src 'self' data: https://apps.lightmorphic.com; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+<meta name="theme-color" content="#9a4a1c" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <title>Documentation | Notespice</title>
 <meta name="description" content="How to run Notespice, every setting it has, and how it keeps your notes." />
 <link rel="canonical" href="https://notespice.org/docs" />
 <link rel="icon" href="/favicon.ico" sizes="32x32" />
-<link rel="icon" type="image/png" sizes="512x512" href="/images/notespice-icon-512.png" />
-<link rel="icon" type="image/png" sizes="192x192" href="/images/notespice-icon-192.png" />
-<link rel="apple-touch-icon" sizes="180x180" href="/images/notespice-icon-180.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="/images/notespice-mark-512.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="/images/notespice-mark-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/images/notespice-mark-180.png" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Notespice" />
 <meta property="og:title" content="Documentation | Notespice" />
 <meta property="og:description" content="How to run Notespice, every setting it has, and how it keeps your notes." />
 <meta property="og:url" content="https://notespice.org/docs" />
-<meta property="og:image" content="https://notespice.org/images/notespice-share-card.png" />
+<meta property="og:image" content="https://notespice.org/images/notespice-card.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Notespice: notes without the nonsense" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Documentation | Notespice" />
 <meta name="twitter:description" content="How to run Notespice, every setting it has, and how it keeps your notes." />
-<meta name="twitter:image" content="https://notespice.org/images/notespice-share-card.png" />
+<meta name="twitter:image" content="https://notespice.org/images/notespice-card.png" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -34,39 +34,33 @@
   "url": "https://notespice.org/docs",
   "name": "Documentation | Notespice",
   "description": "How to run Notespice, every setting it has, and how it keeps your notes.",
-  "dateModified": "2026-10-05",
+  "dateModified": "2026-11-27",
   "isPartOf": {
     "@type": "WebSite",
     "@id": "https://notespice.org/#website",
     "url": "https://notespice.org/",
     "name": "Notespice"
-  },
-  "publisher": {
-    "@type": "Organization",
-    "name": "Lightmorphic Ltd",
-    "url": "https://lightmorphic.com"
   }
 }
 </script>
-<link rel="stylesheet" href="/styles/legal.css?v=13b292d5" />
+<link rel="stylesheet" href="/styles/site.css?v=25352cb0" />
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="sitebar">
-  <div class="inner">
+  <div class="wrap">
     <a class="brand" href="/">
-      <img src="/images/notespice-icon-80.png" width="28" height="28" alt="" />
+      <img src="/images/notespice-mark-80.png" width="30" height="30" alt="" />
       Notespice
     </a>
-    <div class="bar-end">
-      <nav aria-label="Sections">
-        <a href="/#why">Why</a>
-        <a href="/#features">Features</a>
-        <a href="/#faq">Questions</a>
-        <a href="/#get-started">Get started</a>
-      </nav>
-      <div id="all-apps"></div>
-    </div>
+    <nav aria-label="Sections">
+      <a href="/#demo">Demo</a>
+      <a href="/#why">Why</a>
+      <a href="/#features">Features</a>
+      <a href="/#faq">Questions</a>
+      <a href="/#get-started">Get started</a>
+      <a href="/docs">Documentation</a>
+    </nav>
   </div>
 </header>
 <main id="main"><div class="panel">
@@ -75,7 +69,6 @@
 
 <p>Notespice is a self-hosted notes app with no database. Every note is a plain markdown file in a folder you choose, so you can read, edit, move or back up your notes with any other tool, and walk away from this app whenever you like without leaving anything behind.</p>
 <p>It is one small container, a Rust backend, and a frontend with no build step and nothing loaded from a CDN.</p>
-<h2 id="how-it-works">How it works</h2>
 <h2 id="quick-start">Quick start</h2>
 <pre><code>services:
   notespice:
@@ -111,6 +104,7 @@ NOTES_PASSWORD=changeMe123 NOTES_DIR=./notes NOTES_DATA_DIR=./appdata ./target/r
 <p>Service workers need HTTPS, with <code>localhost</code> exempt for testing, so offline support and "Add to home screen" only work once this is served over TLS on a real domain.</p>
 <h2 id="writing-in-it">Writing in it</h2>
 <p>The editor shows your note laid out, and one click shows the markdown underneath it. Both are the same file: nothing is translated into a private format on the way to disk.</p>
+<p>In the editor, Tab and Shift+Tab indent and outdent a list item and move between table cells. To leave a list by keyboard, press Escape and then Tab. To leave a table, press Tab in its last cell or Shift+Tab in its first. The note list is a column of buttons: Tab reaches it, the up and down arrows move along it, and Enter opens a note.</p>
 <p>The converter is small and hand-written for this app. There is no third-party editor library and nothing fetched from a CDN, so there is nothing to version-mismatch or quietly break.</p>
 <h2 id="what-it-does">What it does</h2>
 <ul>
@@ -118,11 +112,11 @@ NOTES_PASSWORD=changeMe123 NOTES_DIR=./notes NOTES_DATA_DIR=./appdata ./target/r
 <li>No database. Every note is a <code>.md</code> file you can open, edit or move with any other tool, even while the app is running</li>
 <li>Images, uploads and file attachments, stored beside your notes and referenced by ordinary markdown links</li>
 <li>Full-text search, plus instant filtering by name as you type</li>
-<li>Pinned notes first, then your last ten viewed notes, then everything else by modified date</li>
+<li>Pinned notes first, then the rest in the order picked: last used, last edited, oldest edit first, A to Z, Z to A, longest or shortest</li>
 <li>Undo and redo</li>
 <li>Export one note as markdown or PDF, or everything as one dated zip, and import that same zip back in without ever overwriting</li>
 <li>Installable as a PWA, with the app shell working offline</li>
-<li>Dark throughout, with no theme setting to fiddle with</li>
+<li>Light or dark, following the device or fixed to one, with five highlight colours to pick from</li>
 <li>Argon2id password hashing, per-IP login rate limiting, and the other choices listed under <a href="#security">Security</a></li>
 <li>Self-hosted Trindle Sans under the SIL Open Font Licence, so no font CDN and no external font request of any kind</li>
 </ul>
@@ -141,9 +135,9 @@ NOTES_PASSWORD=changeMe123 NOTES_DIR=./notes NOTES_DATA_DIR=./appdata ./target/r
 <p><code>NOTES_DATA_DIR</code> holds two small JSON files: <code>.recent.json</code>, an array of up to ten titles most-recent-first, and <code>.pinned.json</code>, an array of pinned titles. Delete either and you lose nothing but the sidebar ordering or the pins.</p>
 <p>Note titles and attachment filenames both go through the same allow-list sanitiser before touching the disk. Duplicate uploads get a <code>-2</code>, <code>-3</code> suffix rather than overwriting. Fetching an attachment needs the same session cookie as everything else, so nothing is reachable by a logged-out visitor just because it is rendered as an <code>&lt;img&gt;</code> tag. Uploads are capped at 20MB per file.</p>
 <h2 id="export-and-import">Export and import</h2>
-<p>The sidebar footer has four buttons: export this note, export everything, import, and log out.</p>
-<p><strong>Export this note</strong> downloads the open note as <strong>Markdown</strong>, which is its own file exactly as stored and built entirely in the browser, or as <strong>PDF</strong>, which goes through the browser's own print-to-PDF rather than a rendering library.</p>
-<p><strong>Export all</strong> downloads every note and attachment as one zip named <code>YYYY-MM-DD_notes.zip</code>: notes at the root as <code>.md</code> files, attachments under <code>files/</code>. An export is the same shape as an import, so it is also a valid import.</p>
+<p>The note menu, the three dots at the top right of a note, exports that note. <strong>Settings</strong>, at the foot of the sidebar, exports everything and imports.</p>
+<p><strong>Export as Markdown</strong> downloads the open note as its own file, as it is at that moment, built entirely in the browser. <strong>Export as PDF</strong> goes through the browser's own print-to-PDF rather than a rendering library.</p>
+<p><strong>Export all notes</strong> downloads every note and attachment as one zip named <code>YYYY-MM-DD_notes.zip</code>: notes at the root as <code>.md</code> files, attachments under <code>files/</code>. An export is the same shape as an import, so it is also a valid import.</p>
 <p><strong>Import</strong> takes that same zip, or a single loose <code>.md</code> file whose filename becomes the note title. It never overwrites. A title that already exists gets a <code>(1)</code>, <code>(2)</code> suffix instead, so re-importing an export you already have adds a copy rather than silently replacing anything.</p>
 <h2 id="security">Security</h2>
 <p>Found a vulnerability? <a href="/security">SECURITY.md</a> says how to report it. What follows is about what is already built in.</p>
@@ -171,15 +165,20 @@ docker build -t notespice .</code></pre>
 ├── static/                   # Frontend: plain HTML, CSS and JS, no build step
 │   ├── index.html
 │   ├── app.js
+│   ├── look.js               # light, dark and highlight colour
 │   ├── style.css
 │   ├── manifest.json         # PWA manifest
 │   ├── sw.js                 # service worker, app shell only, no note data
 │   ├── icons/
-│   ├── fonts/                # self-hosted Trindle Sans (variable)
-│   └── images/
+│   └── fonts/                # self-hosted Trindle Sans (variable)
 ├── site/                     # The notespice.org website
+├── tools/
+│   ├── build_pages.py        # builds the website pages, demo and source download
+│   └── demo.js               # stands in for the server in the website demo
 ├── tests/
-│   └── e2e-roundtrip.js      # 58-scenario Writer and Markdown suite
+│   ├── converter.test.js     # Markdown converter checks, no browser needed
+│   ├── demo.test.js          # the website demo's stand-in server
+│   └── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
 ├── docs/images/              # The pictures in this README
 ├── .github/workflows/        # Builds and publishes the image
 ├── Cargo.toml
@@ -188,10 +187,11 @@ docker build -t notespice .</code></pre>
 ├── CHANGELOG.md
 ├── SECURITY.md
 └── LICENSE</code></pre>
-<p>The Writer and Markdown converter is guarded by <code>tests/e2e-roundtrip.js</code>: 58 scenarios covering the supported feature set in both directions, plus real toolbar and keyboard interactions, driven against the running app in a real browser. Anything touching the editor, the converter or Enter and paste handling should keep that suite at 58 out of 58 before it ships.</p>
+<p>The Writer and Markdown converter is guarded by <code>tests/e2e-roundtrip.js</code>, which covers the supported feature set in both directions, plus real toolbar and keyboard use, driven against the running app in a real browser. <code>tests/converter.test.js</code> and <code>tests/demo.test.js</code> run under <code>node --test</code> with no browser. Anything touching the editor, the converter or Enter and paste handling must pass all three before it ships.</p>
 <p>This app exists to be small enough to read top to bottom. No frontend build step, no database, no dependency that is not earning its place.</p>
+<p>Comments are stripped from the published code to keep it lean.</p>
 <h2 id="licence">Licence</h2>
-<p>Copyright (C) 2026 Lightmorphic Ltd.</p>
+<p>Copyright (C) 2026 the Notespice authors.</p>
 <p>Notespice is free software: you can redistribute it and modify it under the terms of the GNU General Public License version 3, as published by the Free Software Foundation.</p>
 <p>It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See <a href="/licence">LICENSE</a> for the full text, or <a href="https://www.gnu.org/licenses/" target="_blank" rel="noopener noreferrer" aria-label="https://www.gnu.org/licenses/ (opens in a new tab)">https://www.gnu.org/licenses/</a>.</p>
 <p>Releases up to and including 1.8.24 were published under the MIT Licence. That grant cannot be withdrawn, so those versions stay available on those terms. Everything from 1.8.25 on is GPL v3.</p>
@@ -200,35 +200,21 @@ docker build -t notespice .</code></pre>
 <p>This software is provided "as is", without warranty of any kind, express or implied. See the LICENSE file for the exact legal terms. You use it entirely at your own risk.</p>
 </div></main>
 <footer>
-  <!-- Three blocks across the width, the same as Dockup and Nextup: the
-       name and what this is on the left, the project links centred, the
-       pages hard against the right edge. -->
-  <div class="site-footer">
-    <div class="footer-brand">
-      <a class="brand" href="/"><img src="/images/notespice-icon-80.png" width="30" height="30" alt="" />Notespice</a>
-      <p>Plain markdown notes you host yourself. No database, no account, and
-      nothing holding your files hostage. Made by Lightmorphic and given away
-      under the GPL.</p>
-      <a class="lightmorphic-badge" href="https://lightmorphic.com" target="_blank" rel="noopener noreferrer" translate="no">
-        <span>Created by</span>
-        <img src="/images/lightmorphic-dark-tb-250x50-sq.webp" alt="Lightmorphic" width="80" height="16" loading="lazy" />
-        <span class="external-link-icon" aria-hidden="true">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-            <path d="M15 3h6v6"/>
-            <line x1="10" y1="14" x2="21" y2="3"/>
-          </svg>
-        </span>
-      </a>
+  <div class="wrap foot-main">
+    <div>
+      <a class="brand" href="/"><img src="/images/notespice-mark-80.png" width="30" height="30" alt="" />Notespice</a>
+      <p>Plain markdown notes on a machine of your own. No database, no
+      account, and nothing holding the files hostage. Free software under
+      the GPL.</p>
     </div>
-    <nav class="footer-nav foot-mid" aria-label="The project">
+    <nav aria-label="The project">
       <h2>The project</h2>
       <a href="/source">Source</a>
       <a href="/changelog">Changelog</a>
       <a href="/security">Security</a>
       <a href="/licence">Licence</a>
     </nav>
-    <nav class="footer-nav foot-end" aria-label="Pages">
+    <nav aria-label="Pages">
       <h2>Pages</h2>
       <a href="/#why">Why</a>
       <a href="/#features">Features</a>
@@ -237,7 +223,7 @@ docker build -t notespice .</code></pre>
       <a href="/docs">Documentation</a>
     </nav>
   </div>
-  <div class="oss-bar">
+  <div class="wrap foot-row oss-bar">
     <div class="marks">
       <a href="https://github.com/gh-lm/notespice" target="_blank" rel="noopener noreferrer"
          aria-label="Notespice on GitHub (opens in a new tab)">
@@ -247,9 +233,6 @@ docker build -t notespice .</code></pre>
       </a>
       <a href="https://opensource.org" target="_blank" rel="noopener noreferrer"
          aria-label="Open Source Initiative (opens in a new tab)">
-        <!-- A plain mark, not the Open Source Initiative's own logo: that is a
-             registered certification mark with its own rules, and this project
-             has not been through their certification process. -->
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="5" r="2.6"/>
@@ -269,22 +252,25 @@ docker build -t notespice .</code></pre>
       <a href="https://github.com/gh-lm/notespice/releases" target="_blank" rel="noopener noreferrer" aria-label="Releases on GitHub (opens in a new tab)">Releases</a>
     </nav>
   </div>
-  <div class="subfooter">
-    <div class="legal-text">
-      <p>&copy; Lightmorphic Ltd. Registered in England and Wales, company number
-        17423646.</p>
-      <p>Registered office: 82A James Carter Road, Mildenhall, IP28 7DE.</p>
-      <p>Page last updated: <time datetime="2026-10-05">5 October 2026</time>.</p>
+  <div class="wrap foot-row">
+    <p>Page last updated: <time datetime="2026-11-27">27 November 2026</time>.</p>
+    <div class="foot-end">
+      <nav aria-label="Legal">
+        <a href="/privacy.html">Privacy</a>
+        <a href="/cookies.html">Cookies</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/accessibility.html">Accessibility</a>
+        <a href="/complaints.html">Complaints</a>
+      </nav>
+      <a class="built-by" href="https://lightmorphic.com" target="_blank" rel="noopener noreferrer">
+        <picture>
+          <source srcset="/images/built-by-still.png" media="(prefers-reduced-motion: reduce)" />
+          <img src="/images/built-by.gif" alt="Built by Lightmorphic (opens in a new tab)" width="32" height="32" loading="lazy" />
+        </picture>
+        <span class="built-by-tip" aria-hidden="true">Built by Lightmorphic</span>
+      </a>
     </div>
-    <nav aria-label="Legal">
-      <a href="/privacy.html">Privacy</a>
-      <a href="/cookies.html">Cookies</a>
-      <a href="/terms.html">Terms</a>
-      <a href="/accessibility.html">Accessibility</a>
-      <a href="/complaints.html">Complaints</a>
-    </nav>
   </div>
 </footer>
-<script src="https://apps.lightmorphic.com/launcher.js" defer></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 # Notespice
 
 > A self-hosted notes application with no database. Every note is a plain
-> markdown file on the operator's own disk. Published by Lightmorphic Ltd
+> markdown file on the operator's own disk. Published
 > under the GNU General Public Licence version 3.
 
 Notespice is a notes app you run yourself, usually as a single Docker
@@ -40,6 +40,6 @@ that imports straight back in.
 - [Security](https://notespice.org/security): how to report a security problem
 - [Licence](https://notespice.org/licence): the GNU General Public Licence, version 3
 
-There is no public code repository and no public bug tracker. The download on
-the source page is the complete source, and the ready-made container image is
-on Docker Hub as `lightmorphic/notespice`.
+The code and the bug tracker are at https://github.com/gh-lm/notespice. The
+download on the source page is the complete source, and the ready-made
+container image is `ghcr.io/gh-lm/notespice`.

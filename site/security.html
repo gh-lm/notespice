@@ -3,29 +3,29 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="theme-color" content="#FFC107" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apps.lightmorphic.com; style-src 'self'; img-src 'self' data: https://apps.lightmorphic.com; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+<meta name="theme-color" content="#9a4a1c" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <title>Security | Notespice</title>
 <meta name="description" content="How to report a security problem in Notespice, and what to expect when you do." />
 <link rel="canonical" href="https://notespice.org/security" />
 <link rel="icon" href="/favicon.ico" sizes="32x32" />
-<link rel="icon" type="image/png" sizes="512x512" href="/images/notespice-icon-512.png" />
-<link rel="icon" type="image/png" sizes="192x192" href="/images/notespice-icon-192.png" />
-<link rel="apple-touch-icon" sizes="180x180" href="/images/notespice-icon-180.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="/images/notespice-mark-512.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="/images/notespice-mark-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/images/notespice-mark-180.png" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Notespice" />
 <meta property="og:title" content="Security | Notespice" />
 <meta property="og:description" content="How to report a security problem in Notespice, and what to expect when you do." />
 <meta property="og:url" content="https://notespice.org/security" />
-<meta property="og:image" content="https://notespice.org/images/notespice-share-card.png" />
+<meta property="og:image" content="https://notespice.org/images/notespice-card.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Notespice: notes without the nonsense" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Security | Notespice" />
 <meta name="twitter:description" content="How to report a security problem in Notespice, and what to expect when you do." />
-<meta name="twitter:image" content="https://notespice.org/images/notespice-share-card.png" />
+<meta name="twitter:image" content="https://notespice.org/images/notespice-card.png" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -34,39 +34,33 @@
   "url": "https://notespice.org/security",
   "name": "Security | Notespice",
   "description": "How to report a security problem in Notespice, and what to expect when you do.",
-  "dateModified": "2026-10-05",
+  "dateModified": "2026-11-27",
   "isPartOf": {
     "@type": "WebSite",
     "@id": "https://notespice.org/#website",
     "url": "https://notespice.org/",
     "name": "Notespice"
-  },
-  "publisher": {
-    "@type": "Organization",
-    "name": "Lightmorphic Ltd",
-    "url": "https://lightmorphic.com"
   }
 }
 </script>
-<link rel="stylesheet" href="/styles/legal.css?v=13b292d5" />
+<link rel="stylesheet" href="/styles/site.css?v=25352cb0" />
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="sitebar">
-  <div class="inner">
+  <div class="wrap">
     <a class="brand" href="/">
-      <img src="/images/notespice-icon-80.png" width="28" height="28" alt="" />
+      <img src="/images/notespice-mark-80.png" width="30" height="30" alt="" />
       Notespice
     </a>
-    <div class="bar-end">
-      <nav aria-label="Sections">
-        <a href="/#why">Why</a>
-        <a href="/#features">Features</a>
-        <a href="/#faq">Questions</a>
-        <a href="/#get-started">Get started</a>
-      </nav>
-      <div id="all-apps"></div>
-    </div>
+    <nav aria-label="Sections">
+      <a href="/#demo">Demo</a>
+      <a href="/#why">Why</a>
+      <a href="/#features">Features</a>
+      <a href="/#faq">Questions</a>
+      <a href="/#get-started">Get started</a>
+      <a href="/docs">Documentation</a>
+    </nav>
   </div>
 </header>
 <main id="main"><div class="panel">
@@ -77,13 +71,13 @@
 <h2 id="supported-versions">Supported versions</h2>
 <p>Only the latest release is supported, which is the <code>latest</code> tag and the most recent tagged commit. There is no long-term-support branch and no backporting to older versions. If a vulnerability is found, the fix lands in the next build and you are expected to update to it.</p>
 <div class="table-wrap"><table><thead><tr><th>Version</th><th>Supported</th></tr></thead><tbody>
-<tr><td>1.0.1</td><td>yes</td></tr>
-<tr><td>1.0.0, 1.8.x and earlier</td><td>no</td></tr>
+<tr><td>1.1.0</td><td>yes</td></tr>
+<tr><td>1.0.x, 1.8.x and earlier</td><td>no</td></tr>
 </tbody></table></div>
 <h2 id="reporting-a-vulnerability">Reporting a vulnerability</h2>
 <p><strong>Please do not put the details of a security vulnerability in a public issue.</strong> A public report discloses the problem to everyone, including anyone running an unpatched copy, before a fix exists.</p>
 <p>Use GitHub's private vulnerability reporting on this repository, under <strong>Security</strong>, then <strong>Report a vulnerability</strong>. It goes straight to the maintainer and nobody else can see it.</p>
-<p>If you would rather not use GitHub, write to <a href="mailto:complaints@lightmorphic.com">complaints@lightmorphic.com</a> with "Notespice security" in the subject line and say only that you have a security issue to report. Leave the details out of that first message, and a private channel will be arranged for the rest.</p>
+<p>If you would rather not use GitHub, write to <a href="mailto:complaints@notespice.org">complaints@notespice.org</a> with "Notespice security" in the subject line and say only that you have a security issue to report. Leave the details out of that first message, and a private channel will be arranged for the rest.</p>
 <h2 id="what-to-expect">What to expect</h2>
 <p>This is maintained in whatever time is available outside other commitments, not against a service level agreement. Best effort, not guaranteed:</p>
 <ul>
@@ -100,35 +94,21 @@
 <p>So a report can focus on what is genuinely new, the <a href="./README.md#security">Security section of the README</a> lists what is already built in: Argon2id password hashing, server-side session tokens, per-IP login rate limiting, allow-list filename sanitisation against path traversal, a non-root container user, OS packages patched at every build, and capped request and import sizes.</p>
 </div></main>
 <footer>
-  <!-- Three blocks across the width, the same as Dockup and Nextup: the
-       name and what this is on the left, the project links centred, the
-       pages hard against the right edge. -->
-  <div class="site-footer">
-    <div class="footer-brand">
-      <a class="brand" href="/"><img src="/images/notespice-icon-80.png" width="30" height="30" alt="" />Notespice</a>
-      <p>Plain markdown notes you host yourself. No database, no account, and
-      nothing holding your files hostage. Made by Lightmorphic and given away
-      under the GPL.</p>
-      <a class="lightmorphic-badge" href="https://lightmorphic.com" target="_blank" rel="noopener noreferrer" translate="no">
-        <span>Created by</span>
-        <img src="/images/lightmorphic-dark-tb-250x50-sq.webp" alt="Lightmorphic" width="80" height="16" loading="lazy" />
-        <span class="external-link-icon" aria-hidden="true">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-            <path d="M15 3h6v6"/>
-            <line x1="10" y1="14" x2="21" y2="3"/>
-          </svg>
-        </span>
-      </a>
+  <div class="wrap foot-main">
+    <div>
+      <a class="brand" href="/"><img src="/images/notespice-mark-80.png" width="30" height="30" alt="" />Notespice</a>
+      <p>Plain markdown notes on a machine of your own. No database, no
+      account, and nothing holding the files hostage. Free software under
+      the GPL.</p>
     </div>
-    <nav class="footer-nav foot-mid" aria-label="The project">
+    <nav aria-label="The project">
       <h2>The project</h2>
       <a href="/source">Source</a>
       <a href="/changelog">Changelog</a>
       <a href="/security">Security</a>
       <a href="/licence">Licence</a>
     </nav>
-    <nav class="footer-nav foot-end" aria-label="Pages">
+    <nav aria-label="Pages">
       <h2>Pages</h2>
       <a href="/#why">Why</a>
       <a href="/#features">Features</a>
@@ -137,7 +117,7 @@
       <a href="/docs">Documentation</a>
     </nav>
   </div>
-  <div class="oss-bar">
+  <div class="wrap foot-row oss-bar">
     <div class="marks">
       <a href="https://github.com/gh-lm/notespice" target="_blank" rel="noopener noreferrer"
          aria-label="Notespice on GitHub (opens in a new tab)">
@@ -147,9 +127,6 @@
       </a>
       <a href="https://opensource.org" target="_blank" rel="noopener noreferrer"
          aria-label="Open Source Initiative (opens in a new tab)">
-        <!-- A plain mark, not the Open Source Initiative's own logo: that is a
-             registered certification mark with its own rules, and this project
-             has not been through their certification process. -->
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="5" r="2.6"/>
@@ -169,22 +146,25 @@
       <a href="https://github.com/gh-lm/notespice/releases" target="_blank" rel="noopener noreferrer" aria-label="Releases on GitHub (opens in a new tab)">Releases</a>
     </nav>
   </div>
-  <div class="subfooter">
-    <div class="legal-text">
-      <p>&copy; Lightmorphic Ltd. Registered in England and Wales, company number
-        17423646.</p>
-      <p>Registered office: 82A James Carter Road, Mildenhall, IP28 7DE.</p>
-      <p>Page last updated: <time datetime="2026-10-05">5 October 2026</time>.</p>
+  <div class="wrap foot-row">
+    <p>Page last updated: <time datetime="2026-11-27">27 November 2026</time>.</p>
+    <div class="foot-end">
+      <nav aria-label="Legal">
+        <a href="/privacy.html">Privacy</a>
+        <a href="/cookies.html">Cookies</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/accessibility.html">Accessibility</a>
+        <a href="/complaints.html">Complaints</a>
+      </nav>
+      <a class="built-by" href="https://lightmorphic.com" target="_blank" rel="noopener noreferrer">
+        <picture>
+          <source srcset="/images/built-by-still.png" media="(prefers-reduced-motion: reduce)" />
+          <img src="/images/built-by.gif" alt="Built by Lightmorphic (opens in a new tab)" width="32" height="32" loading="lazy" />
+        </picture>
+        <span class="built-by-tip" aria-hidden="true">Built by Lightmorphic</span>
+      </a>
     </div>
-    <nav aria-label="Legal">
-      <a href="/privacy.html">Privacy</a>
-      <a href="/cookies.html">Cookies</a>
-      <a href="/terms.html">Terms</a>
-      <a href="/accessibility.html">Accessibility</a>
-      <a href="/complaints.html">Complaints</a>
-    </nav>
   </div>
 </footer>
-<script src="https://apps.lightmorphic.com/launcher.js" defer></script>
 </body>
 </html>

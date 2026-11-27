@@ -13,8 +13,8 @@ lands in the next build and you are expected to update to it.
 
 | Version | Supported |
 |---|---|
-| 1.0.1 | yes |
-| 1.0.0, 1.8.x and earlier | no |
+| 1.1.0 | yes |
+| 1.0.x, 1.8.x and earlier | no |
 
 ## Reporting a vulnerability
 
@@ -27,7 +27,7 @@ Use GitHub's private vulnerability reporting on this repository, under
 maintainer and nobody else can see it.
 
 If you would rather not use GitHub, write to
-<complaints@lightmorphic.com> with "Notespice security" in the subject
+<complaints@notespice.org> with "Notespice security" in the subject
 line and say only that you have a security issue to report. Leave the
 details out of that first message, and a private channel will be
 arranged for the rest.

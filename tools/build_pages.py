@@ -13,6 +13,7 @@ Run it from the repository root:  python3 tools/build_pages.py
 import hashlib
 import html
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,10 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 TARBALL = SITE / "notespice-source.tar.gz"
-TODAY = "2026-10-05"
+TODAY = "2026-11-27"
 
-# Links that pointed at a file in the repo have to point at the page that
-# now carries that file's words.
 LINK_MAP = {
     "./CHANGELOG.md": "/changelog",
     "./SECURITY.md": "/security",
@@ -88,8 +87,8 @@ def convert(md, releases=False):
     lines = md.split("\n")
     out = []
     i = 0
-    open_list = None          # 'ul' or 'ol' while one is being built
-    next_number = 1           # so an interrupted numbered list carries on
+    open_list = None
+    next_number = 1
     in_release = False
 
     def close_list():
@@ -107,7 +106,6 @@ def convert(md, releases=False):
             i += 1
             continue
 
-        # Fenced code.
         if stripped.startswith("```"):
             close_list()
             i += 1
@@ -124,7 +122,6 @@ def convert(md, releases=False):
                        % esc("\n".join(x[pad:] for x in body)))
             continue
 
-        # Headings. The h1 is dropped: the page template writes its own.
         m = re.match(r"^(#{1,4})\s+(.*)$", stripped)
         if m:
             close_list()
@@ -144,7 +141,6 @@ def convert(md, releases=False):
             i += 1
             continue
 
-        # Quoted notes.
         if stripped.startswith(">"):
             close_list()
             body = []
@@ -155,7 +151,6 @@ def convert(md, releases=False):
                        % inline(" ".join(x.strip() for x in body if x.strip())))
             continue
 
-        # Tables.
         if stripped.startswith("|"):
             close_list()
             rows = []
@@ -173,7 +168,6 @@ def convert(md, releases=False):
             out.append("</tbody></table></div>")
             continue
 
-        # List items, with their wrapped continuation lines.
         m = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)
         if m:
             indent, marker, text = m.group(1), m.group(2), m.group(3)
@@ -199,12 +193,10 @@ def convert(md, releases=False):
             out.append("<li%s>%s</li>" % (cls, inline(text)))
             continue
 
-        # An image on a line of its own: the page has its own branding.
         if re.fullmatch(r"!\[[^\]]*\]\([^)]*\)", stripped):
             i += 1
             continue
 
-        # Everything else is a paragraph, joined to its wrapped lines.
         close_list()
         body = [stripped]
         i += 1
@@ -221,7 +213,6 @@ def convert(md, releases=False):
     return "\n".join(out)
 
 
-# ---------------------------------------------------------------- the shell
 
 MARKER = '<main id="main"><div class="panel">'
 MODEL = SITE / "privacy.html"
@@ -229,7 +220,7 @@ MODEL_TITLE = "Privacy | Notespice"
 MODEL_DESC = ("What this website records about you, which is almost nothing, "
               "and how to ask about it.")
 MODEL_URL = "https://notespice.org/privacy"
-MODEL_DATE = '"dateModified": "2026-09-06"'
+MODEL_DATE = '"dateModified": "2026-11-27"'
 
 
 def shell():
@@ -253,7 +244,6 @@ def page(slug, title, desc, heading, lead, body, head_tmpl, tail):
     return head + middle + tail
 
 
-# --------------------------------------------------------------- the source
 
 def build_tarball():
     """The application source, as a download, because the image is GPL.
@@ -266,7 +256,7 @@ def build_tarball():
                             capture_output=True, text=True).stdout.split()
     keep = [f for f in listed
             if not f.startswith(("site/", ".claude/"))
-            and f != "charlie-tasks.md"]
+            and f not in ("charlie-tasks.md", "tools/push_public.sh")]
     assert len(keep) > 20, "only %d files to pack, something is wrong" % len(keep)
     listing = ROOT / "tools" / ".sourcelist"
     listing.write_text("\n".join(keep) + "\n")
@@ -332,6 +322,75 @@ text follows.</p>
 
 
 
+
+DEMO_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; "
+            "img-src 'self'; font-src 'self'; connect-src 'none'; "
+            "object-src 'none'; base-uri 'none'; form-action 'none'")
+
+
+def require(ok, message):
+    """Stop the build. Not assert: python -O would drop the check."""
+    if not ok:
+        raise SystemExit("demo build: " + message)
+
+
+def swap(text, old, new, what):
+    """Replace exactly one thing, and stop the build if it is not there:
+    a silent miss would publish a demo that points at the wrong files."""
+    require(text.count(old) == 1, "expected one %s" % what)
+    return text.replace(old, new)
+
+
+def build_demo():
+    """The demo on the home page is the app itself. Its files are copied
+    here from static/, pointed at the website's own fonts and pictures,
+    and given tools/demo.js in place of a server."""
+    static = ROOT / "static"
+    out = SITE / "demo"
+    out.mkdir(exist_ok=True)
+    found = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(), re.M)
+    require(found, "demo build: no version line in Cargo.toml")
+    version = found.group(1)
+
+    page = (static / "index.html").read_text()
+    page = swap(page, '  <link rel="manifest" href="/manifest.json" />\n', "", "manifest link")
+    page = swap(page, "<title>Notespice</title>",
+                "<title>Notespice live demo</title>\n"
+                '  <meta http-equiv="Content-Security-Policy" content="%s" />\n'
+                '  <meta name="robots" content="noindex" />' % DEMO_CSP,
+                "title")
+    page = swap(page, '<html lang="en">', '<html lang="en" data-no-store>', "html tag")
+    page = swap(page, 'href="/style.css"', 'href="style.css"', "stylesheet link")
+    page = swap(page, 'src="/look.js"', 'src="look.js"', "look script")
+    page = swap(page, '<script src="/app.js"></script>',
+                '<script src="demo.js"></script>\n  <script src="app.js"></script>', "app script")
+    require("/icons/mark-192.png" in page, "the app mark has moved")
+    page = page.replace("/icons/mark-192.png", "/images/notespice-mark-192.png")
+    require('src="/' not in page.replace('src="/images/', ""), "a script or picture still points at the app's root")
+    (out / "index.html").write_text(page)
+
+    css = (static / "style.css").read_text()
+    for face in ("TrindleSans-Variable", "TrindleSans-Italic-Variable"):
+        css = swap(css, "/fonts/%s.woff2" % face, "/fonts/%s.latin.woff2" % face, face)
+    (out / "style.css").write_text(css)
+
+    app = (static / "app.js").read_text()
+    require("fetch(`/api${path}`" in app, "the app no longer calls /api the way demo.js expects")
+    (out / "app.js").write_text(app)
+    (out / "look.js").write_text((static / "look.js").read_text())
+    (out / "demo.js").write_text(swap((ROOT / "tools" / "demo.js").read_text(),
+                                      "__VERSION__", version, "version marker"))
+    made = {"index.html", "style.css", "app.js", "look.js", "demo.js"}
+    for stale in out.iterdir():
+        if stale.name in made:
+            continue
+        if stale.is_dir() and not stale.is_symlink():
+            shutil.rmtree(stale)
+        else:
+            stale.unlink()
+    print("demo      %s, %d files" % (version, len(list(out.iterdir()))))
+
+
 def stamp_css():
     """Put a content hash on the stylesheet link.
 
@@ -340,14 +399,13 @@ def stamp_css():
     up to seven days. The hash changes whenever the file changes, which
     makes the address new and the old copy irrelevant.
     """
-    css = SITE / "styles" / "legal.css"
+    css = SITE / "styles" / "site.css"
     digest = hashlib.sha256(css.read_bytes()).hexdigest()[:8]
-    pages = sorted(SITE.glob("*.html")) + sorted(
-        (ROOT / ".publish" / "site").glob("*.html"))
+    pages = sorted(SITE.glob("*.html"))
     changed = 0
     for page in pages:
         text = page.read_text()
-        new = re.sub(r'(href="/styles/legal\.css)(\?v=[0-9a-f]+)?"',
+        new = re.sub(r'(href="/styles/site\.css)(\?v=[0-9a-f]+)?"',
                      r'\g<1>?v=%s"' % digest, text)
         if new != text:
             page.write_text(new)
@@ -361,6 +419,7 @@ def without_pictures(md):
     pictures, so the documentation page takes the words alone."""
     md = re.sub(r"<p align=\"center\">.*?</p>\s*", "", md, flags=re.S)
     md = re.sub(r"<table>.*?</table>\s*", "", md, flags=re.S)
+    md = re.sub(r"^## [^\n]+\n+(?=## )", "", md, flags=re.M)
     return md
 
 
@@ -395,12 +454,10 @@ def main():
     for slug, title, desc, heading, lead, body in pages:
         out = page(slug, title, desc, heading, lead, body, head_tmpl, tail)
         (SITE / (slug + ".html")).write_text(out)
-        twin = ROOT / ".publish" / "site" / (slug + ".html")
-        if twin.parent.is_dir():
-            twin.write_text(re.sub(r"\n?[ \t]*<!--.*?-->", "", out, flags=re.S))
         print("%-10s %6d bytes" % (slug, len(out)))
 
     print("tarball   %6d bytes, %d files" % (size, files))
+    build_demo()
     stamp_css()
     print("sha256    %s" % digest)
 

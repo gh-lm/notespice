@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use crate::{auth, AppState};
 
-// ---------- shared helpers ----------
 
 fn session_token_from_headers(headers: &HeaderMap) -> Option<String> {
     let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
@@ -20,6 +19,7 @@ fn session_token_from_headers(headers: &HeaderMap) -> Option<String> {
 /// handler. Kept as an explicit call (rather than an axum middleware
 /// extractor) so it's obvious, reading any single handler, exactly what
 /// gates access to it.
+#[allow(clippy::result_large_err)]
 pub fn require_auth(state: &AppState, headers: &HeaderMap) -> Result<(), Response> {
     let token = session_token_from_headers(headers);
     let ok = token
@@ -42,7 +42,6 @@ fn err(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(ErrorBody { error: msg.into() })).into_response()
 }
 
-// ---------- auth endpoints ----------
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
@@ -64,7 +63,10 @@ pub async fn login(
         );
     }
 
-    match state.auth.login(&client_key, &body.username, &body.password) {
+    match state
+        .auth
+        .login(&client_key, &body.username, &body.password)
+    {
         Some(token) => {
             let cookie = auth::build_session_cookie(&token, state.secure_cookies);
             let mut resp = Json(serde_json::json!({ "ok": true })).into_response();
@@ -89,8 +91,6 @@ pub async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
 
 pub async fn session_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     let logged_in = require_auth(&state, &headers).is_ok();
-    // Version comes from Cargo.toml at compile time, so the frontend
-    // can display which build it's actually talking to.
     Json(serde_json::json!({
         "logged_in": logged_in,
         "version": env!("CARGO_PKG_VERSION"),
@@ -98,12 +98,12 @@ pub async fn session_status(State(state): State<Arc<AppState>>, headers: HeaderM
     .into_response()
 }
 
-// ---------- note endpoints ----------
 
 #[derive(Serialize)]
 pub struct NoteMetaOut {
     title: String,
     modified: u64,
+    size: u64,
     pinned: bool,
 }
 
@@ -113,13 +113,6 @@ pub async fn list_notes(State(state): State<Arc<AppState>>, headers: HeaderMap) 
     }
     match state.store.list() {
         Ok(notes) => {
-            // store.list() already sorts by last-modified - that's the
-            // right fallback order, but recently *viewed* notes (which
-            // may not have been edited at all) take priority over it,
-            // and pinned notes take priority over that. Split into
-            // "pinned, in pin order" followed by "recent, in view
-            // order" followed by "everything else, in the existing
-            // modified-time order".
             let pinned_titles = state.store.pinned_titles();
             let recent_titles = state.store.recent_titles();
             let pinned_set: std::collections::HashSet<&str> =
@@ -133,6 +126,7 @@ pub async fn list_notes(State(state): State<Arc<AppState>>, headers: HeaderMap) 
                         NoteMetaOut {
                             title: n.title,
                             modified: n.modified,
+                            size: n.size,
                             pinned,
                         },
                     )
@@ -151,7 +145,7 @@ pub async fn list_notes(State(state): State<Arc<AppState>>, headers: HeaderMap) 
                 }
             }
             let mut rest: Vec<NoteMetaOut> = by_title.into_values().collect();
-            rest.sort_by(|a, b| b.modified.cmp(&a.modified));
+            rest.sort_by_key(|a| std::cmp::Reverse(a.modified));
             ordered.extend(rest);
 
             Json(ordered).into_response()
@@ -196,7 +190,10 @@ pub async fn create_note(
         Err(e) => return err(StatusCode::BAD_REQUEST, e.to_string()),
     };
     if state.store.exists(&title) {
-        return err(StatusCode::CONFLICT, "a note with this title already exists");
+        return err(
+            StatusCode::CONFLICT,
+            "a note with this title already exists",
+        );
     }
     if let Err(e) = state.store.write(&title, &body.content) {
         return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
@@ -287,7 +284,6 @@ pub async fn pin_note(
     Json(serde_json::json!({ "title": title, "pinned": body.pinned })).into_response()
 }
 
-// ---------- search ----------
 
 #[derive(Deserialize)]
 pub struct SearchParams {
@@ -318,9 +314,8 @@ pub async fn search_notes(
     Json(results).into_response()
 }
 
-// ---------- attachments ----------
 
-const MAX_UPLOAD_BYTES: usize = 20 * 1024 * 1024; // 20MB per file
+const MAX_UPLOAD_BYTES: usize = 20 * 1024 * 1024;
 
 fn content_type_for(filename: &str) -> &'static str {
     match filename.rsplit_once('.').map(|(_, ext)| ext.to_lowercase()) {
@@ -381,12 +376,6 @@ pub async fn get_file(
     headers: HeaderMap,
     axum::extract::Path(filename): axum::extract::Path<String>,
 ) -> Response {
-    // Same cookie-session check as every other route. Because the
-    // browser attaches cookies to <img src="/api/files/...">
-    // requests automatically (it's a same-origin request either way),
-    // attachments get the same access control as the notes themselves
-    // - nothing is reachable by a logged-out visitor just because it's
-    // an <img> tag rather than a fetch() call.
     if let Err(resp) = require_auth(&state, &headers) {
         return resp;
     }
@@ -403,7 +392,6 @@ pub async fn get_file(
     }
 }
 
-// ---------- export / import ----------
 
 /// Days-since-epoch to (year, month, day), Howard Hinnant's
 /// `civil_from_days` algorithm - public domain, widely used (it's the
@@ -468,7 +456,10 @@ pub async fn export_notes(State(state): State<Arc<AppState>>, headers: HeaderMap
     })();
 
     if let Err(e) = build_result {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, format!("failed to build export archive: {e}"));
+        return err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("failed to build export archive: {e}"),
+        );
     }
 
     let (y, m, d) = today_ymd();
@@ -479,7 +470,9 @@ pub async fn export_notes(State(state): State<Arc<AppState>>, headers: HeaderMap
         .insert(header::CONTENT_TYPE, "application/zip".parse().unwrap());
     resp.headers_mut().insert(
         header::CONTENT_DISPOSITION,
-        format!("attachment; filename=\"{filename}\"").parse().unwrap(),
+        format!("attachment; filename=\"{filename}\"")
+            .parse()
+            .unwrap(),
     );
     resp
 }
@@ -513,26 +506,22 @@ pub async fn import_notes(
     let mut imported_notes = 0usize;
     let mut imported_files = 0usize;
 
-    // Zip bombs: a maliciously crafted archive can be a few KB
-    // compressed but decompress to gigabytes. The request body limit
-    // only caps the *compressed* upload size, which does nothing
-    // against this - the cap has to be enforced on the decompressed
-    // read itself, not trusted from the zip's own declared size
-    // (which can be forged in a crafted file).
-    const MAX_ENTRY_SIZE: u64 = MAX_UPLOAD_BYTES as u64; // same cap as a single-file upload
-    const MAX_TOTAL_IMPORT_SIZE: u64 = 200 * 1024 * 1024; // generous for a real vault, not for an attack
+    const MAX_ENTRY_SIZE: u64 = MAX_UPLOAD_BYTES as u64;
+    const MAX_TOTAL_IMPORT_SIZE: u64 = 200 * 1024 * 1024;
     let mut total_decompressed: u64 = 0;
 
-    // Sniff the actual zip magic number rather than trusting the
-    // filename/extension, since that's what determines whether this
-    // can be parsed as an archive at all.
     let is_zip = bytes.len() >= 4 && bytes[0..4] == [0x50, 0x4b, 0x03, 0x04];
 
     if is_zip {
         let cursor = std::io::Cursor::new(bytes.as_ref());
         let mut archive = match zip::ZipArchive::new(cursor) {
             Ok(a) => a,
-            Err(e) => return err(StatusCode::BAD_REQUEST, format!("not a valid zip file: {e}")),
+            Err(e) => {
+                return err(
+                    StatusCode::BAD_REQUEST,
+                    format!("not a valid zip file: {e}"),
+                )
+            }
         };
         for i in 0..archive.len() {
             let mut entry = match archive.by_index(i) {
@@ -544,9 +533,6 @@ pub async fn import_notes(
             }
             let name = entry.name().to_string();
             let mut content = Vec::new();
-            // Read at most MAX_ENTRY_SIZE + 1 bytes: if that's exactly
-            // what we get back, the entry is over the limit (rather
-            // than coincidentally exactly at it), so skip it.
             let mut bounded = (&mut entry).take(MAX_ENTRY_SIZE + 1);
             if bounded.read_to_end(&mut content).is_err() {
                 continue;
@@ -580,7 +566,9 @@ pub async fn import_notes(
             }
         }
     } else if original_name.to_lowercase().ends_with(".md") {
-        let title = original_name.trim_end_matches(".md").trim_end_matches(".MD");
+        let title = original_name
+            .trim_end_matches(".md")
+            .trim_end_matches(".MD");
         match String::from_utf8(bytes.to_vec()) {
             Ok(text) => match state.store.import_note(title, &text) {
                 Ok(final_title) => {

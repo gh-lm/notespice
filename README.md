@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.1-fbc711?style=flat-square&labelColor=282b34" alt="Version 1.0.1" />
-  <img src="https://img.shields.io/badge/licence-GPL%20v3-7fd99a?style=flat-square&labelColor=282b34" alt="GPL v3" />
-  <img src="https://img.shields.io/badge/image-ghcr.io-5eb6ff?style=flat-square&labelColor=282b34" alt="Image on ghcr.io" />
-  <img src="https://img.shields.io/badge/database-none-c2c2cc?style=flat-square&labelColor=282b34" alt="No database" />
+  <img src="https://img.shields.io/badge/version-1.1.0-9a4a1c?style=flat-square&labelColor=2b1d14" alt="Version 1.1.0" />
+  <img src="https://img.shields.io/badge/licence-GPL%20v3-7fd99a?style=flat-square&labelColor=2b1d14" alt="GPL v3" />
+  <img src="https://img.shields.io/badge/image-ghcr.io-5eb6ff?style=flat-square&labelColor=2b1d14" alt="Image on ghcr.io" />
+  <img src="https://img.shields.io/badge/database-none-c2c2cc?style=flat-square&labelColor=2b1d14" alt="No database" />
 </p>
 
 Notespice is a self-hosted notes app with no database. Every note is a
@@ -113,6 +113,12 @@ private format on the way to disk.
 </tr>
 </table>
 
+In the editor, Tab and Shift+Tab indent and outdent a list item and move
+between table cells. To leave a list by keyboard, press Escape and then
+Tab. To leave a table, press Tab in its last cell or Shift+Tab in its
+first. The note list is a column of buttons: Tab reaches it, the up and
+down arrows move along it, and Enter opens a note.
+
 The converter is small and hand-written for this app. There is no
 third-party editor library and nothing fetched from a CDN, so there is
 nothing to version-mismatch or quietly break.
@@ -129,13 +135,14 @@ nothing to version-mismatch or quietly break.
 - Images, uploads and file attachments, stored beside your notes and
   referenced by ordinary markdown links
 - Full-text search, plus instant filtering by name as you type
-- Pinned notes first, then your last ten viewed notes, then everything
-  else by modified date
+- Pinned notes first, then the rest in the order picked: last used,
+  last edited, oldest edit first, A to Z, Z to A, longest or shortest
 - Undo and redo
 - Export one note as markdown or PDF, or everything as one dated zip,
   and import that same zip back in without ever overwriting
 - Installable as a PWA, with the app shell working offline
-- Dark throughout, with no theme setting to fiddle with
+- Light or dark, following the device or fixed to one, with five
+  highlight colours to pick from
 - Argon2id password hashing, per-IP login rate limiting, and the other
   choices listed under [Security](#security)
 - Self-hosted Trindle Sans under the SIL Open Font Licence, so no font
@@ -181,15 +188,15 @@ Uploads are capped at 20MB per file.
 
 ## Export and import
 
-The sidebar footer has four buttons: export this note, export
-everything, import, and log out.
+The note menu, the three dots at the top right of a note, exports that
+note. **Settings**, at the foot of the sidebar, exports everything and
+imports.
 
-**Export this note** downloads the open note as **Markdown**, which is
-its own file exactly as stored and built entirely in the browser, or as
-**PDF**, which goes through the browser's own print-to-PDF rather than
-a rendering library.
+**Export as Markdown** downloads the open note as its own file, as it
+is at that moment, built entirely in the browser. **Export as PDF** goes
+through the browser's own print-to-PDF rather than a rendering library.
 
-**Export all** downloads every note and attachment as one zip named
+**Export all notes** downloads every note and attachment as one zip named
 `YYYY-MM-DD_notes.zip`: notes at the root as `.md` files, attachments
 under `files/`. An export is the same shape as an import, so it is also
 a valid import.
@@ -247,15 +254,20 @@ notespice/
 ├── static/                   # Frontend: plain HTML, CSS and JS, no build step
 │   ├── index.html
 │   ├── app.js
+│   ├── look.js               # light, dark and highlight colour
 │   ├── style.css
 │   ├── manifest.json         # PWA manifest
 │   ├── sw.js                 # service worker, app shell only, no note data
 │   ├── icons/
-│   ├── fonts/                # self-hosted Trindle Sans (variable)
-│   └── images/
+│   └── fonts/                # self-hosted Trindle Sans (variable)
 ├── site/                     # The notespice.org website
+├── tools/
+│   ├── build_pages.py        # builds the website pages, demo and source download
+│   └── demo.js               # stands in for the server in the website demo
 ├── tests/
-│   └── e2e-roundtrip.js      # 58-scenario Writer and Markdown suite
+│   ├── converter.test.js     # Markdown converter checks, no browser needed
+│   ├── demo.test.js          # the website demo's stand-in server
+│   └── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
 ├── docs/images/              # The pictures in this README
 ├── .github/workflows/        # Builds and publishes the image
 ├── Cargo.toml
@@ -267,18 +279,21 @@ notespice/
 ```
 
 The Writer and Markdown converter is guarded by
-`tests/e2e-roundtrip.js`: 58 scenarios covering the supported feature
-set in both directions, plus real toolbar and keyboard interactions,
-driven against the running app in a real browser. Anything touching the
-editor, the converter or Enter and paste handling should keep that suite
-at 58 out of 58 before it ships.
+`tests/e2e-roundtrip.js`, which covers the supported feature set in both
+directions, plus real toolbar and keyboard use, driven against the
+running app in a real browser. `tests/converter.test.js` and
+`tests/demo.test.js` run under `node --test` with no browser. Anything
+touching the editor, the converter or Enter and paste handling must pass
+all three before it ships.
 
 This app exists to be small enough to read top to bottom. No frontend
 build step, no database, no dependency that is not earning its place.
 
+Comments are stripped from the published code to keep it lean.
+
 ## Licence
 
-Copyright (C) 2026 Lightmorphic Ltd.
+Copyright (C) 2026 the Notespice authors.
 
 Notespice is free software: you can redistribute it and modify it under
 the terms of the GNU General Public License version 3, as published by

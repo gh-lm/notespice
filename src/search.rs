@@ -13,11 +13,6 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 pub struct SearchIndex {
-    // token -> title -> occurrence count. BTreeMap (not HashMap) for
-    // the outer index specifically so prefix search - the common case,
-    // since partial words like "fold" should match "folding" - can use
-    // a sorted range query instead of scanning every unique token in
-    // the index on every search.
     inner: RwLock<BTreeMap<String, HashMap<String, usize>>>,
 }
 
@@ -81,12 +76,6 @@ impl SearchIndex {
         let mut scores: HashMap<String, usize> = HashMap::new();
 
         for token in &query_tokens {
-            // Exact token matches, plus simple prefix matches so partial
-            // words ("fold" matching "folding") still surface results.
-            // BTreeMap keeps tokens in sorted order, so everything
-            // starting with `token` sits in one contiguous range -
-            // walk from there and stop the moment we're past it,
-            // rather than checking every token in the whole index.
             for (indexed_token, postings) in index.range(token.clone()..) {
                 if !indexed_token.starts_with(token.as_str()) {
                     break;
@@ -97,7 +86,6 @@ impl SearchIndex {
             }
         }
 
-        // Title-match boost.
         for (title, score) in scores.iter_mut() {
             let title_tokens = tokenize(title);
             let hits = query_tokens
@@ -110,17 +98,12 @@ impl SearchIndex {
         }
 
         let mut results: Vec<(String, usize)> = scores.into_iter().collect();
-        results.sort_by(|a, b| b.1.cmp(&a.1));
+        results.sort_by_key(|a| std::cmp::Reverse(a.1));
         results
     }
 }
 
 fn index_one(index: &mut BTreeMap<String, HashMap<String, usize>>, title: &str, content: &str) {
-    // Index the title's own words too, not just the content - otherwise
-    // a note whose only distinctive word is in its title (not the body)
-    // is unfindable, since the separate title-match boost below only
-    // re-ranks notes that already matched via content; it was never an
-    // independent source of matches on its own.
     for token in tokenize(title).into_iter().chain(tokenize(content)) {
         *index
             .entry(token)

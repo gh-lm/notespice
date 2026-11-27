@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" data-no-store>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notespice live demo</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#9a4a1c" />
+  <link rel="icon" href="/images/notespice-mark-192.png" />
+  <link rel="apple-touch-icon" href="/images/notespice-mark-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Notespice" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="look.js"></script>
+</head>
+<body>
+  <div id="login-screen" class="screen" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand-lockup">
+        <img src="/images/notespice-mark-192.png" alt="" width="36" height="36" />
+        <h1>Notespice</h1>
+      </div>
+      <label>
+        Username
+        <input type="text" id="login-username" autocomplete="username" required />
+      </label>
+      <label>
+        Password
+        <input type="password" id="login-password" autocomplete="current-password" required />
+      </label>
+      <button type="submit" class="primary-btn">Log in</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </div>
+
+  <div id="app-screen" class="screen" hidden>
+    <div id="sidebar-backdrop"></div>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="/images/notespice-mark-192.png" alt="" width="24" height="24" />
+        <span>Notespice</span>
+        <button id="pin-btn" class="icon-btn pin-btn active" aria-label="Keep sidebar open" aria-pressed="true" data-icon="pin"></button>
+      </div>
+      <button id="new-note-btn" class="primary-btn" data-new-note data-icon="plus">
+        <span>New note</span>
+      </button>
+      <input type="search" id="search-box" placeholder="Search notes" aria-label="Search notes" />
+      <label class="sort-row">
+        <span class="small-label">Order</span>
+        <select id="sort-select"></select>
+      </label>
+      <ul id="note-list"></ul>
+      <div class="sidebar-footer">
+        <div class="menu-wrap">
+          <button id="settings-btn" class="text-btn" aria-expanded="false">
+            <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5H9"/><path d="M12 4.5H13.5"/><circle cx="10.5" cy="4.5" r="1.5"/><path d="M2.5 11.5H4"/><path d="M7 11.5H13.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg>
+            <span>Settings</span>
+          </button>
+          <div id="settings-menu" class="menu menu-up" hidden>
+            <div class="menu-group">
+              <span class="small-label" id="look-label">Look</span>
+              <div id="theme-choice" class="segmented" role="group" aria-labelledby="look-label"></div>
+            </div>
+            <div class="menu-group">
+              <span class="small-label" id="accent-label">Highlight colour</span>
+              <div id="accent-choice" class="swatches" role="group" aria-labelledby="accent-label"></div>
+            </div>
+            <div class="menu-rule" data-demo-hide></div>
+            <button type="button" id="export-btn" class="menu-item" data-demo-hide>
+              <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5V10"/><path d="M5.25 7.25L8 10L10.75 7.25"/><path d="M2.75 10.75V12.5A1.25 1.25 0 0 0 4 13.75H12A1.25 1.25 0 0 0 13.25 12.5V10.75"/></svg>
+              <span>Export all notes</span>
+            </button>
+            <button type="button" id="import-btn" class="menu-item" data-demo-hide>
+              <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5"/><path d="M5.25 5.25L8 2.5L10.75 5.25"/><path d="M2.75 10.75V12.5A1.25 1.25 0 0 0 4 13.75H12A1.25 1.25 0 0 0 13.25 12.5V10.75"/></svg>
+              <span>Import notes</span>
+            </button>
+            <input type="file" id="import-file-input" accept=".md,.zip" hidden />
+            <button type="button" id="logout-btn" class="menu-item" data-demo-hide>
+              <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.25 2.25H4A1.25 1.25 0 0 0 2.75 3.5V12.5A1.25 1.25 0 0 0 4 13.75H9.25"/><path d="M6.5 8L14 8"/><path d="M11.25 5.25L14 8L11.25 10.75"/></svg>
+              <span>Log out</span>
+            </button>
+          </div>
+        </div>
+        <a id="version-link" class="version-link" href="https://notespice.org/changelog" target="_blank" rel="noopener"></a>
+      </div>
+    </aside>
+
+    <main class="editor-pane">
+      <div id="empty-state" class="empty-state" hidden>
+        <p>No notes yet.</p>
+        <button class="primary-btn" data-new-note data-icon="plus">
+          <span>New note</span>
+        </button>
+      </div>
+      <div id="search-results" hidden></div>
+
+      <div id="editor" class="editor" hidden>
+        <div class="editor-toolbar">
+          <button id="menu-toggle-btn" class="icon-btn" aria-label="Toggle sidebar" aria-expanded="true">
+            <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4L13.5 4"/><path d="M2.5 8L13.5 8"/><path d="M2.5 12L13.5 12"/></svg>
+          </button>
+          <input type="text" id="title-input" placeholder="Untitled note" aria-label="Note title" />
+          <button class="icon-btn narrow-only" aria-label="New note" data-new-note data-icon="plus">
+          </button>
+          <div class="toolbar-right">
+            <div class="undo-redo-group">
+              <button id="undo-btn" class="icon-btn" aria-label="Undo">
+                <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5H10.5A3.5 3.5 0 0 1 10.5 13.5H8"/><path d="M5.5 3.5L2.5 6.5L5.5 9.5"/></svg>
+              </button>
+              <button id="redo-btn" class="icon-btn" aria-label="Redo">
+                <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 6.5H5.5A3.5 3.5 0 0 0 5.5 13.5H8"/><path d="M10.5 3.5L13.5 6.5L10.5 9.5"/></svg>
+              </button>
+            </div>
+            <div class="segmented mode-toggle" role="group" aria-label="Editing mode">
+              <button id="mode-wysiwyg" class="mode-btn active" aria-pressed="true">Writer</button>
+              <button id="mode-raw" class="mode-btn" aria-pressed="false">Markdown</button>
+            </div>
+            <span id="save-indicator" class="save-indicator"></span>
+            <span id="save-status" class="spoken-only" role="status"></span>
+            <div class="menu-wrap">
+              <button id="note-menu-btn" class="icon-btn" aria-label="Note actions" aria-expanded="false" data-icon="more"></button>
+              <div id="note-menu" class="menu menu-right" hidden>
+                <button type="button" class="menu-item export-menu-item" data-format="md">
+                  <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.75H9.25L12 5.5V13.25A1 1 0 0 1 11 14.25H4A1 1 0 0 1 3 13.25V3.75A1 1 0 0 1 4 2.75Z"/><path d="M9 2.75V5.5H12"/><path d="M7.5 7.9V11.6"/><path d="M5.9 10L7.5 11.6L9.1 10"/></svg>
+                  <span>Export as Markdown</span>
+                </button>
+                <button type="button" class="menu-item export-menu-item" data-format="pdf">
+                  <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.25 6V2.75H11.75V6"/><rect x="2.25" y="6" width="11.5" height="5.5" rx="1.25"/><path d="M4.75 9.75H11.25V13.25H4.75Z"/></svg>
+                  <span>Export as PDF</span>
+                </button>
+                <div class="menu-rule"></div>
+                <button type="button" id="delete-btn" class="menu-item danger">
+                  <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.25 4L13.75 4"/><path d="M6 4V2.75A1 1 0 0 1 7 1.75H9A1 1 0 0 1 10 2.75V4"/><path d="M3.75 4L4.5 13A1.4 1.4 0 0 0 5.9 14.25H10.1A1.4 1.4 0 0 0 11.5 13L12.25 4"/><path d="M6.75 7L6.75 11"/><path d="M9.25 7L9.25 11"/></svg>
+                  <span>Delete note</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p id="title-error" class="error title-error" role="alert" hidden></p>
+        <div id="format-bar" class="format-bar"></div>
+        <p id="app-error" class="app-error" role="alert" hidden></p>
+        <div id="wysiwyg-editor" class="wysiwyg-container" contenteditable="true"
+             role="textbox" aria-multiline="true" aria-label="Note content"></div>
+        <textarea id="raw-textarea" class="raw-textarea" aria-label="Markdown source" hidden></textarea>
+        <div id="print-note" class="wysiwyg-container print-only"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

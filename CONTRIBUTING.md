@@ -3,7 +3,7 @@
 Thank you for taking an interest in Notespice. It really is appreciated.
 
 The way this project is set up, the code is written and kept in one place
-by Lightmorphic Ltd, so we can't take code changes from outside. That has
+by its maintainers, so we can't take code changes from outside. That has
 nothing to do with the quality of anyone's work. We just find it works best
 when we hear what went wrong, and fix it ourselves.
 

@@ -13,7 +13,8 @@ use std::time::SystemTime;
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct NoteMeta {
     pub title: String,
-    pub modified: u64, // unix seconds
+    pub modified: u64,
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -55,7 +56,6 @@ pub fn sanitize_filename(name: &str) -> Result<String> {
         })
         .collect();
 
-    // Collapse repeated dashes left by the substitution above...
     let mut collapsed = String::with_capacity(cleaned.len());
     let mut prev_dash = false;
     for c in cleaned.chars() {
@@ -70,18 +70,7 @@ pub fn sanitize_filename(name: &str) -> Result<String> {
         }
     }
 
-    // ...then strip any leading run of dots/dashes in one pass. Doing
-    // this as a single combined trim (rather than trimming dots, then
-    // separately trimming dashes) is what makes the function a true
-    // fixed point: sanitize_filename(sanitize_filename(x)) always
-    // equals sanitize_filename(x). An earlier version trimmed these
-    // separately, which meant re-sanitizing an already-clean name could
-    // still shave characters off it - exactly the kind of drift that
-    // must never happen between the name we write to disk and the name
-    // we report back to the client.
-    let cleaned = collapsed
-        .trim_start_matches(|c: char| c == '.' || c == '-')
-        .to_string();
+    let cleaned = collapsed.trim_start_matches(['.', '-']).to_string();
 
     if cleaned.is_empty() {
         bail!("filename contains no usable characters");
@@ -101,9 +90,6 @@ pub fn sanitize_title(title: &str) -> Result<String> {
     let cleaned: String = trimmed
         .chars()
         .map(|c| match c {
-            // Allow letters, numbers, spaces, and a small set of safe
-            // punctuation. Everything else (including `/`, `\`, `..`,
-            // control characters, null bytes) is dropped.
             c if c.is_alphanumeric() => c,
             ' ' | '-' | '_' | '(' | ')' | ',' | '.' | '\'' => c,
             _ => ' ',
@@ -137,10 +123,6 @@ impl Store {
     pub fn new(root: PathBuf, app_data_root: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&root)
             .with_context(|| format!("creating notes directory at {}", root.display()))?;
-        // Attachments (images, PDFs, anything else dropped into a note)
-        // live in a "files" subfolder of the same notes directory, so
-        // the whole notes vault - text and attachments together - is
-        // still just one bind-mounted volume in docker-compose.
         let files_root = root.join("files");
         std::fs::create_dir_all(&files_root)
             .with_context(|| format!("creating files directory at {}", files_root.display()))?;
@@ -158,14 +140,8 @@ impl Store {
         let safe = sanitize_title(title)?;
         let path = self.root.join(format!("{safe}.md"));
 
-        // Belt-and-braces: even though sanitize_title() should make this
-        // unreachable, verify the resulting path is still inside root
-        // before we ever read/write/delete it.
-        let parent = path
-            .parent()
-            .ok_or_else(|| anyhow!("invalid note path"))?;
-        if parent.canonicalize().ok().as_deref() != Some(self.root.as_path())
-            && parent != self.root
+        let parent = path.parent().ok_or_else(|| anyhow!("invalid note path"))?;
+        if parent.canonicalize().ok().as_deref() != Some(self.root.as_path()) && parent != self.root
         {
             bail!("resolved path escaped the data directory");
         }
@@ -183,8 +159,9 @@ impl Store {
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            let modified = entry
-                .metadata()
+            let meta = entry.metadata();
+            let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let modified = meta
                 .and_then(|m| m.modified())
                 .unwrap_or(SystemTime::UNIX_EPOCH)
                 .duration_since(SystemTime::UNIX_EPOCH)
@@ -193,16 +170,17 @@ impl Store {
             out.push(NoteMeta {
                 title: stem.to_string(),
                 modified,
+                size,
             });
         }
-        out.sort_by(|a, b| b.modified.cmp(&a.modified));
+        out.sort_by_key(|a| std::cmp::Reverse(a.modified));
         Ok(out)
     }
 
     pub fn read(&self, title: &str) -> Result<Note> {
         let path = self.path_for(title)?;
-        let content = std::fs::read_to_string(&path)
-            .with_context(|| format!("note '{title}' not found"))?;
+        let content =
+            std::fs::read_to_string(&path).with_context(|| format!("note '{title}' not found"))?;
         let modified = std::fs::metadata(&path)?
             .modified()?
             .duration_since(SystemTime::UNIX_EPOCH)?
@@ -227,8 +205,8 @@ impl Store {
     /// title came from enumerating that same directory.
     pub fn read_exact(&self, title: &str) -> Result<Note> {
         let path = self.root.join(format!("{title}.md"));
-        let content = std::fs::read_to_string(&path)
-            .with_context(|| format!("note '{title}' not found"))?;
+        let content =
+            std::fs::read_to_string(&path).with_context(|| format!("note '{title}' not found"))?;
         let modified = std::fs::metadata(&path)?
             .modified()?
             .duration_since(SystemTime::UNIX_EPOCH)?
@@ -241,15 +219,11 @@ impl Store {
     }
 
     pub fn exists(&self, title: &str) -> bool {
-        self.path_for(title)
-            .map(|p| p.exists())
-            .unwrap_or(false)
+        self.path_for(title).map(|p| p.exists()).unwrap_or(false)
     }
 
     pub fn write(&self, title: &str, content: &str) -> Result<()> {
         let path = self.path_for(title)?;
-        // Write to a temp file then rename, so a crash mid-write never
-        // leaves a half-written note on disk.
         let tmp_path = path.with_extension("md.tmp");
         std::fs::write(&tmp_path, content)?;
         std::fs::rename(&tmp_path, &path)?;
@@ -330,15 +304,6 @@ impl Store {
             .unwrap_or_default()
     }
 
-    // ---------- recently-viewed tracking ----------
-    //
-    // Separate from "last modified" - opening a note you don't edit
-    // should still bring it to the top of the list. Kept as a small
-    // capped JSON file rather than a database; it's app state, not a
-    // note, so it lives in its own directory entirely (app_data_root,
-    // distinct from the notes vault) and is fine to lose or reset -
-    // worst case, the sidebar order rebuilds itself as you keep
-    // opening notes.
 
     const RECENT_LIMIT: usize = 10;
 
@@ -351,7 +316,6 @@ impl Store {
     }
 
     fn save_recent(&self, list: &[String]) {
-        // Best-effort: a failure here shouldn't break note viewing.
         if let Ok(json) = serde_json::to_string(list) {
             let _ = std::fs::write(self.recent_path(), json);
         }
@@ -375,21 +339,6 @@ impl Store {
         self.load_recent()
     }
 
-    // ---------- pinned notes ----------
-    //
-    // Same shape as the recently-viewed list above, and in the same
-    // place: a small JSON file of titles in app_data_root, not a
-    // database and not anything written into the notes themselves. A
-    // pin is a preference about the sidebar, not part of the note, so
-    // the .md files on disk stay exactly as plain as they were - you
-    // can still open the whole vault in any editor and see nothing but
-    // your own text.
-    //
-    // The one thing this list is *not* is best-effort. Losing the
-    // recently-viewed list just reshuffles the sidebar and it rebuilds
-    // itself as you keep working; losing a pin silently drops
-    // something you deliberately asked for, so `set_pinned` reports a
-    // failed write back to the caller instead of swallowing it.
 
     fn pinned_path(&self) -> PathBuf {
         self.app_data_root.join(".pinned.json")
@@ -401,9 +350,8 @@ impl Store {
 
     fn write_pinned(&self, list: &[String]) -> Result<()> {
         let json = serde_json::to_string(list)?;
-        std::fs::write(self.pinned_path(), json).with_context(|| {
-            format!("saving pinned notes to {}", self.pinned_path().display())
-        })?;
+        std::fs::write(self.pinned_path(), json)
+            .with_context(|| format!("saving pinned notes to {}", self.pinned_path().display()))?;
         Ok(())
     }
 
@@ -431,7 +379,6 @@ impl Store {
         self.write_pinned(&list)
     }
 
-    // ---------- attachments (files/ subfolder) ----------
 
     /// Resolves an *already-sanitized* filename to a path inside the
     /// files directory, verifying it didn't somehow escape. Callers
@@ -511,5 +458,24 @@ impl Store {
         let safe = sanitize_filename(filename)?;
         let path = self.resolve_file_path(&safe)?;
         std::fs::read(&path).with_context(|| format!("file '{filename}' not found"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_reports_each_note_size_in_bytes() {
+        let dir = std::env::temp_dir().join(format!("notespice-size-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::new(dir.join("notes"), dir.join("data")).unwrap();
+        store.write("empty", "").unwrap();
+        store.write("accented", "caf\u{e9}").unwrap();
+        let mut sizes: Vec<(String, u64)> =
+            store.list().unwrap().into_iter().map(|n| (n.title, n.size)).collect();
+        sizes.sort();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(sizes, [("accented".to_string(), 5), ("empty".to_string(), 0)]);
     }
 }
