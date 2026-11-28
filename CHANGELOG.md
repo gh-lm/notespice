@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 (2026-11-28)
+
+- On a phone, the title bar and the formatting bar stay on screen while
+  typing in a long note. The on-screen keyboard used to push them off
+  the top, so reaching Bold or Italic meant scrolling back up.
+
 ## 1.3.0 (2026-11-27)
 
 - Log in with a passkey, or with the password plus a code from an

@@ -56,6 +56,21 @@ async function apiJson(path, options = {}) {
   return res.json();
 }
 
+if (window.visualViewport) {
+  const visible = window.visualViewport;
+  const fitToVisible = () => {
+    if (visible.scale > 1.01) {
+      document.documentElement.style.removeProperty("--visible-height");
+      return;
+    }
+    document.documentElement.style.setProperty("--visible-height", visible.height + "px");
+    if (window.scrollY) window.scrollTo(0, 0);
+  };
+  visible.addEventListener("resize", fitToVisible);
+  visible.addEventListener("scroll", fitToVisible);
+  fitToVisible();
+}
+
 let sessionInfo = { setup_needed: false, has_passkeys: false };
 
 function showScreen(id) {

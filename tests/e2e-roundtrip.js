@@ -1174,6 +1174,41 @@ const MD_CASES = [
     expectSame('the label is gone', await page.evaluate(() => !document.querySelector('.hover-label')), true);
   });
 
+  await check('On a phone the toolbars stay in view in a long note', async () => {
+    const inView = () => page.evaluate(() => {
+      const bar = document.getElementById('format-bar').getBoundingClientRect();
+      const bold = document.querySelector('#format-bar [data-cmd="bold"]').getBoundingClientRect();
+      return window.scrollY === 0 && bar.top >= 0 && bold.bottom <= window.visualViewport.height;
+    });
+    await page.setViewportSize({ width: 375, height: 812 });
+    try {
+      await page.evaluate(() => setSidebarOpen(false));
+      await openWith(Array.from({ length: 120 }, (_, i) => 'Paragraph ' + i + ' of a long note.').join('\n\n'));
+      await caretIn('Paragraph 119', 5);
+      await page.keyboard.type(' end');
+      expectSame('toolbars in view at the end of the note', await inView(), true);
+      await page.evaluate(() => {
+        Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 420 });
+        window.visualViewport.dispatchEvent(new Event('resize'));
+      });
+      expectSame('the page shrinks to the part above the keyboard', await page.evaluate(() => document.body.getBoundingClientRect().height), 420);
+      await caretIn('Paragraph 118', 5);
+      await page.keyboard.type(' more');
+      expectSame('toolbars in view with a keyboard open', await inView(), true);
+      const before = await page.evaluate(() => el('wysiwyg-editor').querySelectorAll('b, strong').length);
+      await page.click('#format-bar [data-cmd="bold"]');
+      await page.keyboard.type('bold');
+      expectSame('bold works without scrolling up', await page.evaluate(() => el('wysiwyg-editor').querySelectorAll('b, strong').length), before + 1);
+    } finally {
+      await page.evaluate(() => flushPendingSave());
+      await page.evaluate(() => {
+        delete window.visualViewport.height;
+        window.visualViewport.dispatchEvent(new Event('resize'));
+      });
+      await page.setViewportSize({ width: 1400, height: 900 });
+    }
+  });
+
   } finally {
     const left = await page.evaluate(async (keep) => {
       for (const n of await apiJson('/notes')) {
