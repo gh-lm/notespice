@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 (2026-12-06)
+
+- The logo is now a white card on the yellow, to match the new colours,
+  in the app, its icons, the website and the README pictures.
+
 ## 1.4.0 (2026-12-06)
 
 - New colours: a plain light look and a plain dark look, in place of

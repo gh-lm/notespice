@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.4.0-ffc107?style=flat-square&labelColor=1c1c1f" alt="Version 1.4.0" />
+  <img src="https://img.shields.io/badge/version-1.4.1-ffc107?style=flat-square&labelColor=1c1c1f" alt="Version 1.4.1" />
   <img src="https://img.shields.io/badge/licence-GPL%20v3-7fd99a?style=flat-square&labelColor=2b1d14" alt="GPL v3" />
   <img src="https://img.shields.io/badge/image-ghcr.io-5eb6ff?style=flat-square&labelColor=2b1d14" alt="Image on ghcr.io" />
   <img src="https://img.shields.io/badge/database-none-c2c2cc?style=flat-square&labelColor=2b1d14" alt="No database" />
