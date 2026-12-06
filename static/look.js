@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var THEMES = [["auto", "Device"], ["light", "Light"], ["dark", "Dark"]];
-  var ACCENTS = [["cinnamon", "Cinnamon"], ["berry", "Berry"], ["plum", "Plum"], ["ocean", "Ocean"], ["slate", "Slate"]];
+  var ACCENTS = [["yellow", "Yellow"], ["blue", "Blue"], ["green", "Green"], ["purple", "Purple"], ["orange", "Orange"], ["pink", "Pink"]];
   var root = document.documentElement;
   var dark = window.matchMedia("(prefers-color-scheme: dark)");
 

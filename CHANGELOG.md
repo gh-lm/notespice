@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0 (2026-12-06)
+
+- New colours: a plain light look and a plain dark look, in place of
+  cream and brown. The highlight colour is picked under Settings from
+  yellow, blue, green, purple, orange and pink, with yellow first.
+  Anyone who had picked one of the old highlight colours starts on
+  yellow.
+- Search results open in a pop-up over the note list, which no longer
+  shrinks while searching. Notes with the words in their title come
+  first, then a thin line, then notes with the words only in their text.
+- After opening a result, the words stay in the search box, and
+  clicking the box brings the results back. Escape or a click elsewhere
+  closes them.
+
 ## 1.3.1 (2026-11-28)
 
 - On a phone, the title bar and the formatting bar stay on screen while

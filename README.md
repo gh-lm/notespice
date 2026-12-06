@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.1.0-9a4a1c?style=flat-square&labelColor=2b1d14" alt="Version 1.1.0" />
+  <img src="https://img.shields.io/badge/version-1.4.0-ffc107?style=flat-square&labelColor=1c1c1f" alt="Version 1.4.0" />
   <img src="https://img.shields.io/badge/licence-GPL%20v3-7fd99a?style=flat-square&labelColor=2b1d14" alt="GPL v3" />
   <img src="https://img.shields.io/badge/image-ghcr.io-5eb6ff?style=flat-square&labelColor=2b1d14" alt="Image on ghcr.io" />
   <img src="https://img.shields.io/badge/database-none-c2c2cc?style=flat-square&labelColor=2b1d14" alt="No database" />
@@ -134,15 +134,16 @@ nothing to version-mismatch or quietly break.
   with any other tool, even while the app is running
 - Images, uploads and file attachments, stored beside your notes and
   referenced by ordinary markdown links
-- Full-text search, plus instant filtering by name as you type
+- Full-text search as you type, with notes named for the words listed first
 - Pinned notes first, then the rest in the order picked: last used,
   last edited, oldest edit first, A to Z, Z to A, longest or shortest
 - Undo and redo
 - Export one note as markdown or PDF, or everything as one dated zip,
   and import that same zip back in without ever overwriting
 - Installable as a PWA, with the app shell working offline
-- Light or dark, following the device or fixed to one, with five
-  highlight colours to pick from
+- Plain light or dark, following the device or fixed to one, with six
+  highlight colours to pick from: yellow, blue, green, purple, orange
+  and pink
 - Login with a passkey, or with a password plus a code from an
   authenticator app, with recovery codes for a lost phone
 - Argon2id password hashing, per-IP login rate limiting, and the other

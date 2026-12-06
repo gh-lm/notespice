@@ -978,16 +978,50 @@ const MD_CASES = [
     await page.keyboard.press('Enter');
     await page.waitForSelector('.note-list-item[data-title="' + a + '"] .note-pin-btn[aria-pressed="false"]');
     await page.fill('#search-box', 'findme' + run);
-    await page.press('#search-box', 'Enter');
-    await page.waitForSelector('#search-results .result-item');
-    expectSame('a search result is a button', await page.evaluate(() => document.querySelector('#search-results .result-item').tagName), 'BUTTON');
-    await page.focus('#search-results .result-item');
+    await page.waitForSelector('#search-popup:not([hidden]) .result-item');
+    expectSame('a search result is a button', await page.evaluate(() => document.querySelector('#search-popup .result-item').tagName), 'BUTTON');
+    await page.keyboard.press('ArrowDown');
+    expectSame('Down moves into the results', await page.evaluate(() => document.activeElement.classList.contains('result-item')), true);
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.getElementById('search-results').hidden);
+    await page.waitForFunction(() => document.getElementById('search-popup').hidden);
     expectSame('Enter on a result opens it', await page.evaluate(() => currentTitle), b);
     expectSame('focus moves into the opened note', await focusedId(), 'wysiwyg-editor');
     await page.fill('#search-box', '');
-    await page.evaluate(() => el('search-box').dispatchEvent(new Event('input')));
+  });
+
+  await check('Search pops up over the list, titles first, and comes back', async () => {
+    const word = 'zebra' + run;
+    const named = 'Zebra' + run + ' notes';
+    const mentions = await openWith('A line about ' + word + ' here.');
+    await page.evaluate(async (t) => {
+      await api('/notes', { method: 'POST', body: JSON.stringify({ title: t, content: 'plain' }) });
+      await loadNotes();
+    }, named);
+    const listed = await page.evaluate(() => document.querySelectorAll('#note-list .note-list-item').length);
+    await page.fill('#search-box', word);
+    await page.waitForFunction(() => document.querySelectorAll('#search-popup:not([hidden]) .result-item').length === 2);
+    const order = await page.evaluate(() => Array.from(document.getElementById('search-popup').children, (n) => n.classList.contains('result-rule') ? '---' : n.textContent));
+    expectSame('title match, then a line, then a text match', JSON.stringify(order), JSON.stringify([named, '---', mentions]));
+    expectSame('the note list stays as it was', await page.evaluate(() => document.querySelectorAll('#note-list .note-list-item').length), listed);
+    const box = await page.evaluate(() => { const r = el('search-box').getBoundingClientRect(); const q = el('search-popup').getBoundingClientRect(); return q.top >= r.bottom; });
+    expectSame('the results open below the box', box, true);
+    await page.click('#search-popup .result-item:last-child');
+    await page.waitForFunction(() => document.getElementById('search-popup').hidden);
+    expectSame('a click opens the note', await page.evaluate(() => currentTitle), mentions);
+    expectSame('the words stay in the box', await page.inputValue('#search-box'), word);
+    await page.click('#search-box');
+    await page.waitForSelector('#search-popup:not([hidden]) .result-item');
+    expectSame('clicking the box brings the results back', await page.evaluate(() => document.querySelectorAll('#search-popup .result-item').length), 2);
+    await page.keyboard.press('Escape');
+    expectSame('Escape closes them', await page.evaluate(() => document.getElementById('search-popup').hidden), true);
+    await page.click('#search-box');
+    await page.waitForSelector('#search-popup:not([hidden])');
+    await page.click('#wysiwyg-editor');
+    expectSame('a click elsewhere closes them', await page.evaluate(() => document.getElementById('search-popup').hidden), true);
+    await page.fill('#search-box', 'nothing' + run + 'matches');
+    await page.waitForSelector('#search-popup:not([hidden]) .result-none');
+    await page.fill('#search-box', '');
+    await page.waitForFunction(() => document.getElementById('search-popup').hidden);
   });
 
   await check('Arrowing through Text style applies nothing', async () => {

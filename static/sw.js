@@ -1,5 +1,5 @@
 // Notespice service worker.
-const SHELL_CACHE = "notespice-shell-v26";
+const SHELL_CACHE = "notespice-shell-v27";
 const SHELL_FILES = [
   "/",
   "/app.js",

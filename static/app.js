@@ -597,13 +597,14 @@ function noteListItem(note, now) {
 }
 
 async function openFromList(title) {
-  const fromResults = el("search-results").contains(document.activeElement);
+  const fromResults = el("search-popup").contains(document.activeElement);
   try {
     if (!(await openNote(title))) return;
   } catch (e) {
     showFailure(e.message);
     return;
   }
+  closeSearchPopup();
   const closing = isNarrow() && !sidebarPinned;
   if (closing) setSidebarOpen(false);
   if (fromResults || closing) el(mode === "wysiwyg" ? "wysiwyg-editor" : "raw-textarea").focus();
@@ -642,54 +643,102 @@ function renderNoteList(notes) {
   }
 }
 
-function closeSearchResults() {
-  const results = el("search-results");
-  if (results.hidden) return;
-  results.hidden = true;
-  if (currentTitle) el("editor").hidden = false;
-  else el("empty-state").hidden = false;
+let searchRun = 0;
+
+function closeSearchPopup() {
+  el("search-popup").hidden = true;
+  el("search-box").setAttribute("aria-expanded", "false");
 }
 
-async function showSearchResults(query) {
-  query = query.trim();
-  if (!query) return;
-  const matches = await apiJson(`/search?q=${encodeURIComponent(query)}`);
+function resultButton(title) {
+  const item = document.createElement("button");
+  item.type = "button";
+  item.className = "result-item";
+  item.textContent = title;
+  item.addEventListener("click", () => openFromList(title));
+  return item;
+}
 
-  el("empty-state").hidden = true;
-  el("editor").hidden = true;
-  const results = el("search-results");
-  results.hidden = false;
-  results.replaceChildren();
-  const heading = results.appendChild(document.createElement("div"));
-  heading.className = "results-heading small-label";
-  heading.textContent = matches.length + " result" + (matches.length === 1 ? "" : "s") + ' for "' + query + '"';
-  for (const { title } of matches) {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "result-item";
-    const titleSpan = item.appendChild(document.createElement("span"));
-    titleSpan.className = "result-title";
-    titleSpan.textContent = title;
-    item.addEventListener("click", () => openFromList(title));
-    results.appendChild(item);
+async function showSearchPopup() {
+  const query = el("search-box").value.trim();
+  const run = ++searchRun;
+  if (!query) {
+    closeSearchPopup();
+    return;
   }
+  const words = query.toLowerCase().split(/\s+/);
+  const inTitle = sortNotes(allNotes, sortKey)
+    .filter((n) => words.every((w) => n.title.toLowerCase().includes(w)))
+    .map((n) => n.title);
+  let inText = [];
+  try {
+    inText = (await apiJson(`/search?q=${encodeURIComponent(query)}`)).map((m) => m.title);
+  } catch (err) {
+    if (err.message === "not logged in") return;
+  }
+  if (run !== searchRun || el("search-box").value.trim() !== query) return;
+  const titles = new Set(inTitle);
+  inText = inText.filter((t) => !titles.has(t));
+  const popup = el("search-popup");
+  const parts = inTitle.map(resultButton);
+  if (inTitle.length && inText.length) {
+    const rule = document.createElement("div");
+    rule.className = "result-rule";
+    rule.setAttribute("role", "separator");
+    parts.push(rule);
+  }
+  parts.push(...inText.map(resultButton));
+  if (!parts.length) {
+    const none = document.createElement("p");
+    none.className = "result-none";
+    none.textContent = "No matches";
+    parts.push(none);
+  }
+  popup.replaceChildren(...parts);
+  popup.hidden = false;
+  el("search-box").setAttribute("aria-expanded", "true");
 }
 
 let searchDebounce = null;
-el("search-box").addEventListener("input", (e) => {
-  closeSearchResults();
+el("search-box").addEventListener("input", () => {
   clearTimeout(searchDebounce);
-  const q = e.target.value.trim().toLowerCase();
-  searchDebounce = setTimeout(() => {
-    renderNoteList(q ? allNotes.filter((n) => n.title.toLowerCase().includes(q)) : allNotes);
-  }, 100);
+  searchDebounce = setTimeout(showSearchPopup, 150);
 });
 
-el("search-box").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
+el("search-box").addEventListener("focus", () => {
+  if (el("search-box").value.trim() && el("search-popup").hidden) showSearchPopup();
+});
+el("search-box").addEventListener("click", () => {
+  if (el("search-box").value.trim() && el("search-popup").hidden) showSearchPopup();
+});
+
+function searchKeys(e) {
+  const popup = el("search-popup");
+  const items = Array.from(popup.querySelectorAll(".result-item"));
+  const at = items.indexOf(document.activeElement);
+  if (e.key === "Escape" && !popup.hidden) {
     e.preventDefault();
-    showSearchResults(e.target.value);
+    closeSearchPopup();
+    el("search-box").focus();
+  } else if (e.key === "ArrowDown" && !popup.hidden && items.length) {
+    e.preventDefault();
+    items[Math.min(at + 1, items.length - 1)].focus();
+  } else if (e.key === "ArrowUp" && at !== -1) {
+    e.preventDefault();
+    (at === 0 ? el("search-box") : items[at - 1]).focus();
+  } else if (e.key === "Enter" && e.target === el("search-box")) {
+    e.preventDefault();
+    if (items.length) items[0].click();
   }
+}
+el("search-box").addEventListener("keydown", searchKeys);
+el("search-popup").addEventListener("keydown", searchKeys);
+
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".search-wrap")) closeSearchPopup();
+});
+el("search-popup").addEventListener("focusout", (e) => {
+  if (!e.relatedTarget || !e.relatedTarget.closest(".search-wrap")) closeSearchPopup();
 });
 
 function isTypingTarget(node) {
@@ -1558,7 +1607,6 @@ async function openNote(title) {
   showTitleProblem(null);
   originalTitle = note.title;
 
-  el("search-results").hidden = true;
   el("empty-state").hidden = true;
   el("editor").hidden = false;
   el("title-input").value = note.title;

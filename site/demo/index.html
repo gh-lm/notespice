@@ -6,7 +6,7 @@
   <title>Notespice live demo</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="robots" content="noindex" />
-  <meta name="theme-color" content="#9a4a1c" />
+  <meta name="theme-color" content="#ffc107" />
   <link rel="icon" href="/images/notespice-mark-192.png" />
   <link rel="apple-touch-icon" href="/images/notespice-mark-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -167,7 +167,10 @@
       <button id="new-note-btn" class="primary-btn" data-new-note data-icon="plus">
         <span>New note</span>
       </button>
-      <input type="search" id="search-box" placeholder="Search notes" aria-label="Search notes" />
+      <div class="search-wrap">
+        <input type="search" id="search-box" placeholder="Search notes" aria-label="Search notes" aria-controls="search-popup" aria-expanded="false" autocomplete="off" />
+        <div id="search-popup" class="search-popup" hidden></div>
+      </div>
       <label class="sort-row">
         <span class="small-label">Order</span>
         <select id="sort-select"></select>
@@ -219,7 +222,6 @@
           <span>New note</span>
         </button>
       </div>
-      <div id="search-results" hidden></div>
 
       <div id="editor" class="editor" hidden>
         <div class="editor-toolbar">
