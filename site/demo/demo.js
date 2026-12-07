@@ -1,7 +1,7 @@
 // The website's live demo: the real app, with the server swapped for a
 (function () {
   "use strict";
-  var VERSION = "1.5.0";
+  var VERSION = "1.5.1";
   var MAX_NOTES = 50;
   var MAX_CHARS = 200000;
   var MAX_TITLE = 120;

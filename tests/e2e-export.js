@@ -47,6 +47,13 @@ function expect(cond, message) {
       await fetch("/api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, content: "Plant beans" }) });
     }, TITLE);
 
+    await check("after an update the browser fetches the new app files", async () => {
+      for (const path of ["/", "/app.js", "/style.css", "/sw.js"]) {
+        const r = await fetch(`http://127.0.0.1:${PORT}${path}`);
+        expect(r.headers.get("cache-control") === "no-cache", `${path}: ${r.headers.get("cache-control")}`);
+      }
+    });
+
     await check("the passwords must match", async () => {
       await openScreen();
       await fillAndSend("a long export password", "a different password");

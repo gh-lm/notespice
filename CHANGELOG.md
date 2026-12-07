@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 (2026-12-07)
+
+- After an update, the browser now always loads the new app files. Before,
+  it could keep an old copy, so new buttons such as Export with password
+  did nothing until the page was reloaded.
+
 ## 1.5.0 (2026-12-07)
 
 - Export with password, under Settings, downloads every note as one
