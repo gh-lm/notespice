@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 (2026-12-07)
+
+- Export with password, under Settings, downloads every note as one
+  zip locked with AES-256. Even the note titles stay hidden until the
+  password is entered. It opens with 7-Zip or a similar app.
+- Importing a zip that has a password now says to open it first.
+- Library security updates.
+
 ## 1.4.2 (2026-12-07)
 
 - A thin line above Settings at the foot of the sidebar keeps it apart

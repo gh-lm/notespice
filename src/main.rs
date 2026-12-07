@@ -78,6 +78,7 @@ fn build_router(state: Arc<AppState>) -> Router {
         .route("/files", post(handlers::upload_file))
         .route("/files/:filename", get(handlers::get_file))
         .route("/export", get(handlers::export_notes))
+        .route("/export-locked", post(handlers::export_notes_locked))
         .route("/import", post(handlers::import_notes));
 
     Router::new()

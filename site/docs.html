@@ -111,7 +111,7 @@ NOTES_DIR=./notes NOTES_DATA_DIR=./appdata NOTES_INSECURE_COOKIES=true ./target/
 <li>Full-text search as you type, with notes named for the words listed first</li>
 <li>Pinned notes first, then the rest in the order picked: last used, last edited, oldest edit first, A to Z, Z to A, longest or shortest</li>
 <li>Undo and redo</li>
-<li>Export one note as markdown or PDF, or everything as one dated zip, and import that same zip back in without ever overwriting</li>
+<li>Export one note as markdown or PDF, or everything as one dated zip, with a password if wanted, and import that same zip back in without ever overwriting</li>
 <li>Installable as a PWA, with the app shell working offline</li>
 <li>Plain light or dark, following the device or fixed to one, with six highlight colours to pick from: yellow, blue, green, purple, orange and pink</li>
 <li>Login with a passkey, or with a password plus a code from an authenticator app, with recovery codes for a lost phone</li>
@@ -139,6 +139,7 @@ NOTES_DIR=./notes NOTES_DATA_DIR=./appdata NOTES_INSECURE_COOKIES=true ./target/
 <p>The note menu, the three dots at the top right of a note, exports that note. <strong>Settings</strong>, at the foot of the sidebar, exports everything and imports.</p>
 <p><strong>Export as Markdown</strong> downloads the open note as its own file, as it is at that moment, built entirely in the browser. <strong>Export as PDF</strong> goes through the browser's own print-to-PDF rather than a rendering library.</p>
 <p><strong>Export all notes</strong> downloads every note and attachment as one zip named <code>YYYY-MM-DD_notes.zip</code>: notes at the root as <code>.md</code> files, attachments under <code>files/</code>. An export is the same shape as an import, so it is also a valid import.</p>
+<p><strong>Export with password</strong> asks for a password of at least 12 characters and downloads <code>YYYY-MM-DD_notes-locked.zip</code>. Inside is the ordinary export, locked with AES-256, so even the note titles stay hidden until the password is given. It opens with 7-Zip or a similar app, and its inner zip can then be imported. The password is not kept anywhere, so a lost one cannot be recovered.</p>
 <p><strong>Import</strong> takes that same zip, or a single loose <code>.md</code> file whose filename becomes the note title. It never overwrites. A title that already exists gets a <code>(1)</code>, <code>(2)</code> suffix instead, so re-importing an export you already have adds a copy rather than silently replacing anything.</p>
 <h2 id="security">Security</h2>
 <p>Found a vulnerability? <a href="/security">SECURITY.md</a> says how to report it. What follows is about what is already built in.</p>
@@ -185,6 +186,7 @@ docker build -t notespice .</code></pre>
 │   ├── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
 │   ├── roundtrip-fuzz.js     # hundreds of made-up notes through Writer and back
 │   ├── e2e-login.js          # login, set-up and passkeys in a real browser
+│   ├── e2e-export.js         # export with password in a real browser
 │   ├── server.js             # starts a throwaway server for the browser suites
 │   └── test_build_pages.py   # the website generator's Markdown
 ├── docs/images/              # The pictures in this README
@@ -195,7 +197,7 @@ docker build -t notespice .</code></pre>
 ├── CHANGELOG.md
 ├── SECURITY.md
 └── LICENSE</code></pre>
-<p>The Writer and Markdown converter is guarded by <code>tests/e2e-roundtrip.js</code>, which covers the supported feature set in both directions, plus real toolbar and keyboard use, driven against a throwaway server in a real browser. <code>tests/e2e-login.js</code> covers set-up, codes, passkeys and Login settings the same way, and <code>tests/roundtrip-fuzz.js</code> sends 300 made-up notes mixing every kind of block through the Writer and back. All three need <code>cargo build --release</code> first. <code>tests/converter.test.js</code> and <code>tests/demo.test.js</code> run under <code>node --test</code> with no browser. Anything touching the editor, the converter or Enter and paste handling must pass all of these before it ships. <code>python3 -m unittest tests/test_build_pages.py</code> checks the website generator.</p>
+<p>The Writer and Markdown converter is guarded by <code>tests/e2e-roundtrip.js</code>, which covers the supported feature set in both directions, plus real toolbar and keyboard use, driven against a throwaway server in a real browser. <code>tests/e2e-login.js</code> covers set-up, codes, passkeys and Login settings the same way, <code>tests/e2e-export.js</code> covers export with password, and <code>tests/roundtrip-fuzz.js</code> sends 300 made-up notes mixing every kind of block through the Writer and back. All four need <code>cargo build --release</code> first. <code>tests/converter.test.js</code> and <code>tests/demo.test.js</code> run under <code>node --test</code> with no browser. Anything touching the editor, the converter or Enter and paste handling must pass all of these before it ships. <code>python3 -m unittest tests/test_build_pages.py</code> checks the website generator.</p>
 <p>This app exists to be small enough to read top to bottom. No frontend build step, no database, no dependency that is not earning its place.</p>
 <p>Comments are stripped from the published code to keep it lean.</p>
 <h2 id="licence">Licence</h2>

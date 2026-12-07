@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.4.2-ffc107?style=flat-square&labelColor=1c1c1f" alt="Version 1.4.2" />
+  <img src="https://img.shields.io/badge/version-1.5.0-ffc107?style=flat-square&labelColor=1c1c1f" alt="Version 1.5.0" />
   <img src="https://img.shields.io/badge/licence-GPL%20v3-7fd99a?style=flat-square&labelColor=1c1c1f" alt="GPL v3" />
   <img src="https://img.shields.io/badge/image-ghcr.io-5eb6ff?style=flat-square&labelColor=1c1c1f" alt="Image on ghcr.io" />
   <img src="https://img.shields.io/badge/database-none-c2c2cc?style=flat-square&labelColor=1c1c1f" alt="No database" />
@@ -139,7 +139,8 @@ nothing to version-mismatch or quietly break.
   last edited, oldest edit first, A to Z, Z to A, longest or shortest
 - Undo and redo
 - Export one note as markdown or PDF, or everything as one dated zip,
-  and import that same zip back in without ever overwriting
+  with a password if wanted, and import that same zip back in without
+  ever overwriting
 - Installable as a PWA, with the app shell working offline
 - Plain light or dark, following the device or fixed to one, with six
   highlight colours to pick from: yellow, blue, green, purple, orange
@@ -219,6 +220,13 @@ through the browser's own print-to-PDF rather than a rendering library.
 `YYYY-MM-DD_notes.zip`: notes at the root as `.md` files, attachments
 under `files/`. An export is the same shape as an import, so it is also
 a valid import.
+
+**Export with password** asks for a password of at least 12 characters
+and downloads `YYYY-MM-DD_notes-locked.zip`. Inside is the ordinary
+export, locked with AES-256, so even the note titles stay hidden until
+the password is given. It opens with 7-Zip or a similar app, and its
+inner zip can then be imported. The password is not kept anywhere, so a
+lost one cannot be recovered.
 
 **Import** takes that same zip, or a single loose `.md` file whose
 filename becomes the note title. It never overwrites. A title that
@@ -301,6 +309,7 @@ notespice/
 │   ├── e2e-roundtrip.js      # Writer and Markdown suite in a real browser
 │   ├── roundtrip-fuzz.js     # hundreds of made-up notes through Writer and back
 │   ├── e2e-login.js          # login, set-up and passkeys in a real browser
+│   ├── e2e-export.js         # export with password in a real browser
 │   ├── server.js             # starts a throwaway server for the browser suites
 │   └── test_build_pages.py   # the website generator's Markdown
 ├── docs/images/              # The pictures in this README
@@ -317,9 +326,10 @@ The Writer and Markdown converter is guarded by
 `tests/e2e-roundtrip.js`, which covers the supported feature set in both
 directions, plus real toolbar and keyboard use, driven against a
 throwaway server in a real browser. `tests/e2e-login.js` covers set-up,
-codes, passkeys and Login settings the same way, and
+codes, passkeys and Login settings the same way, `tests/e2e-export.js`
+covers export with password, and
 `tests/roundtrip-fuzz.js` sends 300 made-up notes mixing every kind of
-block through the Writer and back. All three need
+block through the Writer and back. All four need
 `cargo build --release` first. `tests/converter.test.js` and
 `tests/demo.test.js` run under `node --test` with no browser. Anything
 touching the editor, the converter or Enter and paste handling must pass

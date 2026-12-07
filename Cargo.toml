@@ -1,6 +1,6 @@
 [package]
 name = "notespice"
-version = "1.4.2"
+version = "1.5.0"
 edition = "2021"
 license = "GPL-3.0-only"
 rust-version = "1.89"
@@ -23,7 +23,7 @@ base64 = "0.22"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
-zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "aes-crypto"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 sha2 = "0.11"
 sha1 = "0.11"

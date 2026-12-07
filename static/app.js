@@ -74,8 +74,13 @@ if (window.visualViewport) {
 let sessionInfo = { setup_needed: false, has_passkeys: false };
 
 function showScreen(id) {
-  for (const name of ["login-screen", "app-screen", "signin-settings-screen"]) {
+  for (const name of ["login-screen", "app-screen", "signin-settings-screen", "locked-export-screen"]) {
     el(name).hidden = name !== id;
+  }
+  if (id !== "locked-export-screen") {
+    el("locked-export-password").value = "";
+    el("locked-export-repeat").value = "";
+    sayError("locked-export-error", "");
   }
 }
 
@@ -260,6 +265,43 @@ el("signin-settings-btn").addEventListener("click", () => {
   el("settings-menu").hidden = true;
   el("settings-btn").setAttribute("aria-expanded", "false");
   showSigninSettings().catch((err) => showFailure(err.message));
+});
+
+el("locked-export-btn").addEventListener("click", () => {
+  el("settings-menu").hidden = true;
+  el("settings-btn").setAttribute("aria-expanded", "false");
+  showScreen("locked-export-screen");
+  el("locked-export-password").focus();
+});
+
+function closeLockedExport() {
+  showApp();
+  el("settings-btn").focus();
+}
+
+el("locked-export-close").addEventListener("click", closeLockedExport);
+
+onSubmit("locked-export-form", "locked-export-error", async () => {
+  const password = el("locked-export-password").value;
+  if (password !== el("locked-export-repeat").value) throw new Error("The passwords do not match");
+  let res;
+  try {
+    res = await api("/export-locked", { method: "POST", body: JSON.stringify({ password }) });
+  } catch (err) {
+    if (err.message === "not logged in") return;
+    throw new Error("Could not reach the server");
+  }
+  if (!res.ok) {
+    const reply = await res.json().catch(() => ({}));
+    throw new Error(reply.error || "Something went wrong");
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await res.blob());
+  link.download = name ? name[1] : "notes-locked.zip";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  closeLockedExport();
 });
 
 el("signin-settings-close").addEventListener("click", () => {

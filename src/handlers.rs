@@ -390,54 +390,66 @@ fn today_ymd() -> (i64, u32, u32) {
     civil_from_days(secs.div_euclid(86400))
 }
 
-pub async fn export_notes(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    if let Err(resp) = require_auth(&state, &headers) {
-        return resp;
-    }
-
-    let notes = match state.store.list() {
-        Ok(n) => n,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    };
-    let files = match state.store.list_files() {
-        Ok(f) => f,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    };
-
+fn build_export_zip(state: &AppState) -> anyhow::Result<Vec<u8>> {
+    let notes = state.store.list()?;
+    let files = state.store.list_files()?;
     let mut buf = Vec::new();
-    let build_result = (|| -> anyhow::Result<()> {
-        let cursor = std::io::Cursor::new(&mut buf);
-        let mut zip = zip::ZipWriter::new(cursor);
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
-
-        for meta in &notes {
-            let note = state.store.read_exact(&meta.title)?;
-            zip.start_file(format!("{}.md", meta.title), options)?;
-            zip.write_all(note.content.as_bytes())?;
-        }
-        for filename in &files {
-            let bytes = state.store.read_file(filename)?;
-            zip.start_file(format!("files/{filename}"), options)?;
-            zip.write_all(&bytes)?;
-        }
-        zip.finish()?;
-        Ok(())
-    })();
-
-    if let Err(e) = build_result {
-        return err(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("failed to build export archive: {e}"),
-        );
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for meta in &notes {
+        let note = state.store.read_exact(&meta.title)?;
+        zip.start_file(format!("{}.md", meta.title), options)?;
+        zip.write_all(note.content.as_bytes())?;
     }
+    for filename in &files {
+        let bytes = state.store.read_file(filename)?;
+        zip.start_file(format!("files/{filename}"), options)?;
+        zip.write_all(&bytes)?;
+    }
+    zip.finish()?;
+    Ok(buf)
+}
 
+/// Zip encryption leaves file names readable, and note titles can be
+/// private, so the whole export goes inside as one AES-256 entry.
+fn lock_zip(inner: &[u8], inner_name: &str, password: &str) -> anyhow::Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored)
+        .with_aes_encryption(zip::AesMode::Aes256, password);
+    zip.start_file(inner_name, options)?;
+    zip.write_all(inner)?;
+    zip.finish()?;
+    Ok(buf)
+}
+
+const EXPORT_PASSWORD_MIN: usize = 12;
+const EXPORT_PASSWORD_MAX: usize = 256;
+
+fn check_export_password(password: &str) -> Result<(), &'static str> {
+    let n = password.chars().count();
+    if n < EXPORT_PASSWORD_MIN {
+        Err("Use at least 12 characters")
+    } else if n > EXPORT_PASSWORD_MAX {
+        Err("Use at most 256 characters")
+    } else {
+        Ok(())
+    }
+}
+
+fn export_date() -> String {
     let (y, m, d) = today_ymd();
-    let filename = format!("{y:04}-{m:02}-{d:02}_notes.zip");
+    format!("{y:04}-{m:02}-{d:02}")
+}
 
+fn zip_download(buf: Vec<u8>, filename: &str) -> Response {
     let mut resp = buf.into_response();
     resp.headers_mut()
         .insert(header::CONTENT_TYPE, "application/zip".parse().unwrap());
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
     resp.headers_mut().insert(
         header::CONTENT_DISPOSITION,
         format!("attachment; filename=\"{filename}\"")
@@ -445,6 +457,69 @@ pub async fn export_notes(State(state): State<Arc<AppState>>, headers: HeaderMap
             .unwrap(),
     );
     resp
+}
+
+pub async fn export_notes(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_auth(&state, &headers) {
+        return resp;
+    }
+    match build_export_zip(&state) {
+        Ok(buf) => zip_download(buf, &format!("{}_notes.zip", export_date())),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("failed to build export archive: {e}")),
+    }
+}
+
+static LOCKED_EXPORT_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct BusyGuard;
+
+impl BusyGuard {
+    fn take() -> Option<Self> {
+        use std::sync::atomic::Ordering;
+        LOCKED_EXPORT_BUSY
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .ok()
+            .map(|_| BusyGuard)
+    }
+}
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        LOCKED_EXPORT_BUSY.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+#[derive(Deserialize)]
+pub struct LockedExportRequest {
+    password: String,
+}
+
+pub async fn export_notes_locked(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<LockedExportRequest>,
+) -> Response {
+    if let Err(resp) = require_auth(&state, &headers) {
+        return resp;
+    }
+    if let Err(msg) = check_export_password(&req.password) {
+        return err(StatusCode::BAD_REQUEST, msg);
+    }
+    let Some(guard) = BusyGuard::take() else {
+        return err(StatusCode::TOO_MANY_REQUESTS, "An export is already running");
+    };
+    let date = export_date();
+    let inner_name = format!("{date}_notes.zip");
+    let built = tokio::task::spawn_blocking(move || {
+        let _guard = guard;
+        build_export_zip(&state).and_then(|inner| lock_zip(&inner, &inner_name, &req.password))
+    })
+    .await;
+    match built {
+        Ok(Ok(buf)) => zip_download(buf, &format!("{date}_notes-locked.zip")),
+        Ok(Err(e)) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("failed to build export archive: {e}")),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("export stopped: {e}")),
+    }
 }
 
 struct ZipCaps {
@@ -473,7 +548,15 @@ fn read_zip_entries(
     }
     let mut total: u64 = 0;
     for i in 0..archive.len() {
-        let Ok(mut entry) = archive.by_index(i) else { continue };
+        let mut entry = match archive.by_index(i) {
+            Ok(entry) => entry,
+            Err(zip::result::ZipError::UnsupportedArchive(why))
+                if why == zip::result::ZipError::PASSWORD_REQUIRED =>
+            {
+                return Err("This zip has a password. Open it first, then import what is inside".into());
+            }
+            Err(_) => continue,
+        };
         if !entry.is_file() {
             continue;
         }
@@ -597,6 +680,43 @@ mod tests {
 
     fn entry(name: &str, data: &[u8]) -> (String, Vec<u8>) {
         (name.to_string(), data.to_vec())
+    }
+
+    #[test]
+    fn locked_zip_opens_only_with_its_password() {
+        let inner = zip_of(&[("Secret plans.md", b"hidden")]);
+        let locked = lock_zip(&inner, "2026-12-07_notes.zip", "correct horse battery").unwrap();
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&locked)).unwrap();
+        assert_eq!(archive.len(), 1);
+        assert_eq!(archive.by_index_raw(0).unwrap().name().unwrap(), "2026-12-07_notes.zip");
+        assert!(!locked.windows(12).any(|w| w == b"Secret plans"));
+        assert!(archive.by_index_decrypt(0, b"wrong password here").is_err());
+        let mut back = Vec::new();
+        archive.by_index_decrypt(0, b"correct horse battery").unwrap().read_to_end(&mut back).unwrap();
+        assert_eq!(back, inner);
+    }
+
+    #[test]
+    fn importing_a_locked_zip_says_it_has_a_password() {
+        let locked = lock_zip(&zip_of(&[("a.md", b"x")]), "notes.zip", "correct horse battery").unwrap();
+        let e = read_all(&locked, &SMALL).unwrap_err();
+        assert!(e.contains("password"), "{e}");
+    }
+
+    #[test]
+    fn only_one_locked_export_runs_at_once() {
+        let first = BusyGuard::take().unwrap();
+        assert!(BusyGuard::take().is_none());
+        drop(first);
+        assert!(BusyGuard::take().is_some());
+    }
+
+    #[test]
+    fn export_password_length_is_checked() {
+        assert!(check_export_password("elevenchars").is_err());
+        assert!(check_export_password("twelve chars").is_ok());
+        assert!(check_export_password(&"é".repeat(256)).is_ok());
+        assert!(check_export_password(&"é".repeat(257)).is_err());
     }
 
     #[test]

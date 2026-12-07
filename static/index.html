@@ -155,6 +155,22 @@
     </div>
   </div>
 
+  <div id="locked-export-screen" class="screen" hidden>
+    <div class="settings-card">
+      <div class="settings-head">
+        <h1>Export with password</h1>
+        <button type="button" id="locked-export-close" class="text-btn">Back to notes</button>
+      </div>
+      <form id="locked-export-form" class="settings-section" novalidate>
+        <label>Password <input type="password" id="locked-export-password" autocomplete="new-password" /></label>
+        <label>Repeat password <input type="password" id="locked-export-repeat" autocomplete="new-password" /></label>
+        <p class="hint">Opens with 7-Zip or a similar app. A lost password cannot be recovered.</p>
+        <p id="locked-export-error" class="error" role="alert" hidden></p>
+        <button type="submit" class="primary-btn">Export notes</button>
+      </form>
+    </div>
+  </div>
+
   <div id="app-screen" class="screen" hidden>
     <div id="sidebar-backdrop"></div>
     <aside class="sidebar">
@@ -194,6 +210,10 @@
             <button type="button" id="export-btn" class="menu-item" data-demo-hide>
               <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5V10"/><path d="M5.25 7.25L8 10L10.75 7.25"/><path d="M2.75 10.75V12.5A1.25 1.25 0 0 0 4 13.75H12A1.25 1.25 0 0 0 13.25 12.5V10.75"/></svg>
               <span>Export all notes</span>
+            </button>
+            <button type="button" id="locked-export-btn" class="menu-item" data-demo-hide>
+              <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.25" y="7" width="9.5" height="6.75" rx="1.25"/><path d="M5.5 7V5A2.5 2.5 0 0 1 10.5 5V7"/></svg>
+              <span>Export with password</span>
             </button>
             <button type="button" id="import-btn" class="menu-item" data-demo-hide>
               <svg aria-hidden="true" viewBox="0 0 16 16" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5"/><path d="M5.25 5.25L8 2.5L10.75 5.25"/><path d="M2.75 10.75V12.5A1.25 1.25 0 0 0 4 13.75H12A1.25 1.25 0 0 0 13.25 12.5V10.75"/></svg>
