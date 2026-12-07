@@ -299,7 +299,7 @@ select {
 .note-pin-btn.active svg { fill: currentColor; }
 @media (hover: none) { .note-pin-btn { opacity: 1; } }
 
-.sidebar-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sidebar-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .version-link { padding: 0 8px; font-size: 12.5px; font-weight: 550; color: var(--muted-fg); text-decoration: none; }
 .version-link:hover { color: var(--fg); }
 

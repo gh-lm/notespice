@@ -1,6 +1,6 @@
 [package]
 name = "notespice"
-version = "1.4.1"
+version = "1.4.2"
 edition = "2021"
 license = "GPL-3.0-only"
 rust-version = "1.89"

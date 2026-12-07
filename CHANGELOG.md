@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.2 (2026-12-07)
+
+- A thin line above Settings at the foot of the sidebar keeps it apart
+  from the notes.
+- The website now uses the same plain light and dark colours as the app.
+
 ## 1.4.1 (2026-12-06)
 
 - The logo is now a white card on the yellow, to match the new colours,
